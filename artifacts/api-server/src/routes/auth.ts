@@ -20,7 +20,10 @@ import {
 const router: IRouter = Router();
 
 router.get("/me", async (req, res): Promise<void> => {
-  const liveMode = process.env["BAGS_LIVE_MODE"] === "true";
+  const liveMode =
+    process.env["BAGS_LIVE_MODE"] === "false"
+      ? false
+      : process.env["BAGS_LIVE_MODE"] === "true" || !!process.env["BAGS_API_KEY"];
   const userId = req.session.userId;
   if (!userId) {
     res.json({ user: null, bagsLiveMode: liveMode });

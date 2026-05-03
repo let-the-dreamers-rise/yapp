@@ -8,7 +8,13 @@ import {
 const PROTOCOL_PARTNER_KEY =
   process.env["BAGS_PARTNER_KEY"] ?? "GROUPCHAT_PARTNER_DEMO_KEY";
 const PROTOCOL_BPS = Number(process.env["BAGS_PROTOCOL_BPS"] ?? "500");
-const LIVE_MODE = process.env["BAGS_LIVE_MODE"] === "true";
+// Live mode auto-engages when a BAGS_API_KEY is present. Set
+// BAGS_LIVE_MODE=false to force-disable (e.g. running locally with the
+// key but wanting demo behavior).
+const LIVE_MODE =
+  process.env["BAGS_LIVE_MODE"] === "false"
+    ? false
+    : process.env["BAGS_LIVE_MODE"] === "true" || !!process.env["BAGS_API_KEY"];
 
 export const BAGS_CONFIG = {
   partnerKey: PROTOCOL_PARTNER_KEY,
