@@ -30,6 +30,11 @@ export const GetMeResponse = zod.object({
     }),
     zod.null(),
   ]),
+  bagsLiveMode: zod
+    .boolean()
+    .describe(
+      "When false, all on-chain actions are simulated and labeled DEMO.",
+    ),
 });
 
 /**
@@ -260,6 +265,16 @@ export const GetGroupResponse = zod
         }),
       ),
       isMember: zod.boolean(),
+      previewLocked: zod
+        .boolean()
+        .describe(
+          "True when the requester is not a holder and message bodies are hidden.",
+        ),
+      messageCount: zod
+        .number()
+        .describe(
+          "Total recent messages in the room (visible regardless of preview).",
+        ),
     }),
   );
 
@@ -483,6 +498,215 @@ export const RebalanceGroupResponse = zod.object({
 });
 
 /**
+ * @summary Server configuration flags (live vs demo mode)
+ */
+export const GetAppConfigResponse = zod.object({
+  bagsLiveMode: zod.boolean(),
+  protocolBps: zod.number(),
+  partnerKey: zod.string(),
+});
+
+/**
+ * @summary Build a buy transaction (live) or simulated buy quote (demo)
+ */
+export const BuildBuyParams = zod.object({
+  id: zod.coerce.number(),
+});
+
+export const buildBuyBodySolAmountMin = 0.0001;
+export const buildBuyBodySolAmountMax = 10;
+
+export const buildBuyBodySlippageBpsMin = 10;
+export const buildBuyBodySlippageBpsMax = 2000;
+
+export const BuildBuyBody = zod.object({
+  solAmount: zod
+    .number()
+    .min(buildBuyBodySolAmountMin)
+    .max(buildBuyBodySolAmountMax),
+  slippageBps: zod
+    .number()
+    .min(buildBuyBodySlippageBpsMin)
+    .max(buildBuyBodySlippageBpsMax)
+    .optional(),
+});
+
+export const BuildBuyResponse = zod.object({
+  mode: zod.enum(["live", "demo"]),
+  txBase64: zod.string().nullish(),
+  demoSignature: zod.string().nullish(),
+  expectedTokens: zod.number(),
+  expectedSol: zod.number(),
+  priceImpactPct: zod.number(),
+  slippageBps: zod.number(),
+  reason: zod.string().nullish(),
+});
+
+/**
+ * @summary Confirm a buy after the wallet has signed and broadcast
+ */
+export const ConfirmBuyParams = zod.object({
+  id: zod.coerce.number(),
+});
+
+export const ConfirmBuyBody = zod.object({
+  txSignature: zod.string().min(1),
+  expectedTokens: zod.number().optional(),
+  expectedSol: zod.number().optional(),
+});
+
+export const ConfirmBuyResponse = zod.object({
+  mode: zod.enum(["live", "demo"]),
+  txSignature: zod.string(),
+  membership: zod.object({
+    id: zod.number(),
+    groupId: zod.number(),
+    user: zod.object({
+      id: zod.number(),
+      xHandle: zod.string(),
+      displayName: zod.string(),
+      avatarUrl: zod.string().nullable(),
+      walletAddress: zod.string().nullable(),
+      walletLinkedAt: zod.coerce.date().nullable(),
+      createdAt: zod.coerce.date(),
+    }),
+    role: zod.enum(["admin", "member"]),
+    basisPoints: zod
+      .number()
+      .describe("Current royalty share (out of 10000) — re-balanced weekly"),
+    lifetimeFeesUsd: zod.number(),
+    weeklyActivityScore: zod.number(),
+    joinedAt: zod.coerce.date(),
+  }),
+  onChainBalance: zod.number().nullish(),
+});
+
+/**
+ * @summary Build a sell transaction (live) or simulated sell quote (demo)
+ */
+export const BuildSellParams = zod.object({
+  id: zod.coerce.number(),
+});
+
+export const buildSellBodyTokenAmountMin = 0.000001;
+
+export const buildSellBodySlippageBpsMin = 10;
+export const buildSellBodySlippageBpsMax = 2000;
+
+export const BuildSellBody = zod.object({
+  tokenAmount: zod.number().min(buildSellBodyTokenAmountMin),
+  slippageBps: zod
+    .number()
+    .min(buildSellBodySlippageBpsMin)
+    .max(buildSellBodySlippageBpsMax)
+    .optional(),
+});
+
+export const BuildSellResponse = zod.object({
+  mode: zod.enum(["live", "demo"]),
+  txBase64: zod.string().nullish(),
+  demoSignature: zod.string().nullish(),
+  expectedTokens: zod.number(),
+  expectedSol: zod.number(),
+  priceImpactPct: zod.number(),
+  slippageBps: zod.number(),
+  reason: zod.string().nullish(),
+});
+
+/**
+ * @summary Confirm a sell and remove membership when balance hits zero
+ */
+export const ConfirmSellParams = zod.object({
+  id: zod.coerce.number(),
+});
+
+export const ConfirmSellBody = zod.object({
+  txSignature: zod.string().min(1),
+  expectedTokens: zod.number().optional(),
+  expectedSol: zod.number().optional(),
+});
+
+export const ConfirmSellResponse = zod.object({
+  mode: zod.enum(["live", "demo"]),
+  txSignature: zod.string(),
+  removed: zod.boolean(),
+});
+
+/**
+ * @summary Build an SPL token transfer for a tip (live) or simulated quote (demo)
+ */
+export const BuildTipParams = zod.object({
+  id: zod.coerce.number(),
+  messageId: zod.coerce.number(),
+});
+
+export const buildTipBodyAmountTokensMin = 0.000001;
+
+export const BuildTipBody = zod.object({
+  amountTokens: zod.number().min(buildTipBodyAmountTokensMin),
+});
+
+export const BuildTipResponse = zod.object({
+  mode: zod.enum(["live", "demo"]),
+  txBase64: zod.string().nullish(),
+  demoSignature: zod.string().nullish(),
+  amountTokens: zod.number(),
+  amountUsd: zod.number(),
+  recipient: zod.string(),
+  reason: zod.string().nullish(),
+});
+
+/**
+ * @summary Record a tip after the user wallet signed and broadcast it
+ */
+export const ConfirmTipParams = zod.object({
+  id: zod.coerce.number(),
+  messageId: zod.coerce.number(),
+});
+
+export const confirmTipBodyAmountTokensMin = 0.000001;
+
+export const ConfirmTipBody = zod.object({
+  txSignature: zod.string().min(1),
+  amountTokens: zod.number().min(confirmTipBodyAmountTokensMin),
+});
+
+export const ConfirmTipResponse = zod.object({
+  mode: zod.enum(["live", "demo"]),
+  tip: zod.object({
+    id: zod.number(),
+    messageId: zod.number(),
+    groupId: zod.number(),
+    fromUser: zod.object({
+      id: zod.number(),
+      xHandle: zod.string(),
+      displayName: zod.string(),
+      avatarUrl: zod.string().nullable(),
+      walletAddress: zod.string().nullable(),
+      walletLinkedAt: zod.coerce.date().nullable(),
+      createdAt: zod.coerce.date(),
+    }),
+    amountTokens: zod.number(),
+    amountUsd: zod.number(),
+    txSignature: zod.string().nullable(),
+    createdAt: zod.coerce.date(),
+  }),
+});
+
+/**
+ * @summary Re-check on-chain SPL balance and update membership row to match
+ */
+export const ReconcileMembershipParams = zod.object({
+  id: zod.coerce.number(),
+});
+
+export const ReconcileMembershipResponse = zod.object({
+  isHolder: zod.boolean(),
+  onChainBalance: zod.number().nullish(),
+  mode: zod.enum(["demo", "live", "no-wallet", "no-mint"]),
+});
+
+/**
  * @summary Top earners across the protocol
  */
 export const getLeaderboardQueryLimitDefault = 25;
@@ -641,7 +865,7 @@ export const GetFeedQueryParams = zod.object({
 
 export const GetFeedResponseItem = zod.object({
   id: zod.number(),
-  kind: zod.enum(["launch", "tip", "rebalance", "message"]),
+  kind: zod.enum(["launch", "tip", "rebalance", "message", "buy", "sell"]),
   group: zod.object({
     id: zod.number(),
     name: zod.string(),

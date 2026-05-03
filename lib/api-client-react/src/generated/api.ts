@@ -18,6 +18,16 @@ import type {
 
 import type {
   ActivitySnapshot,
+  AppConfig,
+  BuildBuyBody,
+  BuildSellBody,
+  BuildSwapResponse,
+  BuildTipBody,
+  BuildTipResponse,
+  BuyConfirmResponse,
+  ConfirmTipBody,
+  ConfirmTipResponse,
+  ConfirmTxBody,
   CreateGroupBody,
   ErrorResponse,
   FeedItem,
@@ -38,6 +48,8 @@ import type {
   PostMessageBody,
   ReactBody,
   RebalanceResult,
+  ReconcileResponse,
+  SellConfirmResponse,
   Tip,
   TipMessageBody,
   User,
@@ -1469,6 +1481,689 @@ export const useRebalanceGroup = <
   TContext
 > => {
   return useMutation(getRebalanceGroupMutationOptions(options));
+};
+
+/**
+ * @summary Server configuration flags (live vs demo mode)
+ */
+export const getGetAppConfigUrl = () => {
+  return `/api/config`;
+};
+
+export const getAppConfig = async (
+  options?: RequestInit,
+): Promise<AppConfig> => {
+  return customFetch<AppConfig>(getGetAppConfigUrl(), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getGetAppConfigQueryKey = () => {
+  return [`/api/config`] as const;
+};
+
+export const getGetAppConfigQueryOptions = <
+  TData = Awaited<ReturnType<typeof getAppConfig>>,
+  TError = ErrorType<unknown>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof getAppConfig>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getGetAppConfigQueryKey();
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof getAppConfig>>> = ({
+    signal,
+  }) => getAppConfig({ signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof getAppConfig>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetAppConfigQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getAppConfig>>
+>;
+export type GetAppConfigQueryError = ErrorType<unknown>;
+
+/**
+ * @summary Server configuration flags (live vs demo mode)
+ */
+
+export function useGetAppConfig<
+  TData = Awaited<ReturnType<typeof getAppConfig>>,
+  TError = ErrorType<unknown>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof getAppConfig>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetAppConfigQueryOptions(options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary Build a buy transaction (live) or simulated buy quote (demo)
+ */
+export const getBuildBuyUrl = (id: number) => {
+  return `/api/groups/${id}/buy/build`;
+};
+
+export const buildBuy = async (
+  id: number,
+  buildBuyBody: BuildBuyBody,
+  options?: RequestInit,
+): Promise<BuildSwapResponse> => {
+  return customFetch<BuildSwapResponse>(getBuildBuyUrl(id), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(buildBuyBody),
+  });
+};
+
+export const getBuildBuyMutationOptions = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof buildBuy>>,
+    TError,
+    { id: number; data: BodyType<BuildBuyBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof buildBuy>>,
+  TError,
+  { id: number; data: BodyType<BuildBuyBody> },
+  TContext
+> => {
+  const mutationKey = ["buildBuy"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof buildBuy>>,
+    { id: number; data: BodyType<BuildBuyBody> }
+  > = (props) => {
+    const { id, data } = props ?? {};
+
+    return buildBuy(id, data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type BuildBuyMutationResult = NonNullable<
+  Awaited<ReturnType<typeof buildBuy>>
+>;
+export type BuildBuyMutationBody = BodyType<BuildBuyBody>;
+export type BuildBuyMutationError = ErrorType<unknown>;
+
+/**
+ * @summary Build a buy transaction (live) or simulated buy quote (demo)
+ */
+export const useBuildBuy = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof buildBuy>>,
+    TError,
+    { id: number; data: BodyType<BuildBuyBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof buildBuy>>,
+  TError,
+  { id: number; data: BodyType<BuildBuyBody> },
+  TContext
+> => {
+  return useMutation(getBuildBuyMutationOptions(options));
+};
+
+/**
+ * @summary Confirm a buy after the wallet has signed and broadcast
+ */
+export const getConfirmBuyUrl = (id: number) => {
+  return `/api/groups/${id}/buy/confirm`;
+};
+
+export const confirmBuy = async (
+  id: number,
+  confirmTxBody: ConfirmTxBody,
+  options?: RequestInit,
+): Promise<BuyConfirmResponse> => {
+  return customFetch<BuyConfirmResponse>(getConfirmBuyUrl(id), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(confirmTxBody),
+  });
+};
+
+export const getConfirmBuyMutationOptions = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof confirmBuy>>,
+    TError,
+    { id: number; data: BodyType<ConfirmTxBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof confirmBuy>>,
+  TError,
+  { id: number; data: BodyType<ConfirmTxBody> },
+  TContext
+> => {
+  const mutationKey = ["confirmBuy"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof confirmBuy>>,
+    { id: number; data: BodyType<ConfirmTxBody> }
+  > = (props) => {
+    const { id, data } = props ?? {};
+
+    return confirmBuy(id, data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type ConfirmBuyMutationResult = NonNullable<
+  Awaited<ReturnType<typeof confirmBuy>>
+>;
+export type ConfirmBuyMutationBody = BodyType<ConfirmTxBody>;
+export type ConfirmBuyMutationError = ErrorType<unknown>;
+
+/**
+ * @summary Confirm a buy after the wallet has signed and broadcast
+ */
+export const useConfirmBuy = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof confirmBuy>>,
+    TError,
+    { id: number; data: BodyType<ConfirmTxBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof confirmBuy>>,
+  TError,
+  { id: number; data: BodyType<ConfirmTxBody> },
+  TContext
+> => {
+  return useMutation(getConfirmBuyMutationOptions(options));
+};
+
+/**
+ * @summary Build a sell transaction (live) or simulated sell quote (demo)
+ */
+export const getBuildSellUrl = (id: number) => {
+  return `/api/groups/${id}/sell/build`;
+};
+
+export const buildSell = async (
+  id: number,
+  buildSellBody: BuildSellBody,
+  options?: RequestInit,
+): Promise<BuildSwapResponse> => {
+  return customFetch<BuildSwapResponse>(getBuildSellUrl(id), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(buildSellBody),
+  });
+};
+
+export const getBuildSellMutationOptions = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof buildSell>>,
+    TError,
+    { id: number; data: BodyType<BuildSellBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof buildSell>>,
+  TError,
+  { id: number; data: BodyType<BuildSellBody> },
+  TContext
+> => {
+  const mutationKey = ["buildSell"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof buildSell>>,
+    { id: number; data: BodyType<BuildSellBody> }
+  > = (props) => {
+    const { id, data } = props ?? {};
+
+    return buildSell(id, data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type BuildSellMutationResult = NonNullable<
+  Awaited<ReturnType<typeof buildSell>>
+>;
+export type BuildSellMutationBody = BodyType<BuildSellBody>;
+export type BuildSellMutationError = ErrorType<unknown>;
+
+/**
+ * @summary Build a sell transaction (live) or simulated sell quote (demo)
+ */
+export const useBuildSell = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof buildSell>>,
+    TError,
+    { id: number; data: BodyType<BuildSellBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof buildSell>>,
+  TError,
+  { id: number; data: BodyType<BuildSellBody> },
+  TContext
+> => {
+  return useMutation(getBuildSellMutationOptions(options));
+};
+
+/**
+ * @summary Confirm a sell and remove membership when balance hits zero
+ */
+export const getConfirmSellUrl = (id: number) => {
+  return `/api/groups/${id}/sell/confirm`;
+};
+
+export const confirmSell = async (
+  id: number,
+  confirmTxBody: ConfirmTxBody,
+  options?: RequestInit,
+): Promise<SellConfirmResponse> => {
+  return customFetch<SellConfirmResponse>(getConfirmSellUrl(id), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(confirmTxBody),
+  });
+};
+
+export const getConfirmSellMutationOptions = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof confirmSell>>,
+    TError,
+    { id: number; data: BodyType<ConfirmTxBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof confirmSell>>,
+  TError,
+  { id: number; data: BodyType<ConfirmTxBody> },
+  TContext
+> => {
+  const mutationKey = ["confirmSell"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof confirmSell>>,
+    { id: number; data: BodyType<ConfirmTxBody> }
+  > = (props) => {
+    const { id, data } = props ?? {};
+
+    return confirmSell(id, data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type ConfirmSellMutationResult = NonNullable<
+  Awaited<ReturnType<typeof confirmSell>>
+>;
+export type ConfirmSellMutationBody = BodyType<ConfirmTxBody>;
+export type ConfirmSellMutationError = ErrorType<unknown>;
+
+/**
+ * @summary Confirm a sell and remove membership when balance hits zero
+ */
+export const useConfirmSell = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof confirmSell>>,
+    TError,
+    { id: number; data: BodyType<ConfirmTxBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof confirmSell>>,
+  TError,
+  { id: number; data: BodyType<ConfirmTxBody> },
+  TContext
+> => {
+  return useMutation(getConfirmSellMutationOptions(options));
+};
+
+/**
+ * @summary Build an SPL token transfer for a tip (live) or simulated quote (demo)
+ */
+export const getBuildTipUrl = (id: number, messageId: number) => {
+  return `/api/groups/${id}/messages/${messageId}/tip/build`;
+};
+
+export const buildTip = async (
+  id: number,
+  messageId: number,
+  buildTipBody: BuildTipBody,
+  options?: RequestInit,
+): Promise<BuildTipResponse> => {
+  return customFetch<BuildTipResponse>(getBuildTipUrl(id, messageId), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(buildTipBody),
+  });
+};
+
+export const getBuildTipMutationOptions = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof buildTip>>,
+    TError,
+    { id: number; messageId: number; data: BodyType<BuildTipBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof buildTip>>,
+  TError,
+  { id: number; messageId: number; data: BodyType<BuildTipBody> },
+  TContext
+> => {
+  const mutationKey = ["buildTip"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof buildTip>>,
+    { id: number; messageId: number; data: BodyType<BuildTipBody> }
+  > = (props) => {
+    const { id, messageId, data } = props ?? {};
+
+    return buildTip(id, messageId, data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type BuildTipMutationResult = NonNullable<
+  Awaited<ReturnType<typeof buildTip>>
+>;
+export type BuildTipMutationBody = BodyType<BuildTipBody>;
+export type BuildTipMutationError = ErrorType<unknown>;
+
+/**
+ * @summary Build an SPL token transfer for a tip (live) or simulated quote (demo)
+ */
+export const useBuildTip = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof buildTip>>,
+    TError,
+    { id: number; messageId: number; data: BodyType<BuildTipBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof buildTip>>,
+  TError,
+  { id: number; messageId: number; data: BodyType<BuildTipBody> },
+  TContext
+> => {
+  return useMutation(getBuildTipMutationOptions(options));
+};
+
+/**
+ * @summary Record a tip after the user wallet signed and broadcast it
+ */
+export const getConfirmTipUrl = (id: number, messageId: number) => {
+  return `/api/groups/${id}/messages/${messageId}/tip/confirm`;
+};
+
+export const confirmTip = async (
+  id: number,
+  messageId: number,
+  confirmTipBody: ConfirmTipBody,
+  options?: RequestInit,
+): Promise<ConfirmTipResponse> => {
+  return customFetch<ConfirmTipResponse>(getConfirmTipUrl(id, messageId), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(confirmTipBody),
+  });
+};
+
+export const getConfirmTipMutationOptions = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof confirmTip>>,
+    TError,
+    { id: number; messageId: number; data: BodyType<ConfirmTipBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof confirmTip>>,
+  TError,
+  { id: number; messageId: number; data: BodyType<ConfirmTipBody> },
+  TContext
+> => {
+  const mutationKey = ["confirmTip"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof confirmTip>>,
+    { id: number; messageId: number; data: BodyType<ConfirmTipBody> }
+  > = (props) => {
+    const { id, messageId, data } = props ?? {};
+
+    return confirmTip(id, messageId, data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type ConfirmTipMutationResult = NonNullable<
+  Awaited<ReturnType<typeof confirmTip>>
+>;
+export type ConfirmTipMutationBody = BodyType<ConfirmTipBody>;
+export type ConfirmTipMutationError = ErrorType<unknown>;
+
+/**
+ * @summary Record a tip after the user wallet signed and broadcast it
+ */
+export const useConfirmTip = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof confirmTip>>,
+    TError,
+    { id: number; messageId: number; data: BodyType<ConfirmTipBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof confirmTip>>,
+  TError,
+  { id: number; messageId: number; data: BodyType<ConfirmTipBody> },
+  TContext
+> => {
+  return useMutation(getConfirmTipMutationOptions(options));
+};
+
+/**
+ * @summary Re-check on-chain SPL balance and update membership row to match
+ */
+export const getReconcileMembershipUrl = (id: number) => {
+  return `/api/groups/${id}/reconcile`;
+};
+
+export const reconcileMembership = async (
+  id: number,
+  options?: RequestInit,
+): Promise<ReconcileResponse> => {
+  return customFetch<ReconcileResponse>(getReconcileMembershipUrl(id), {
+    ...options,
+    method: "POST",
+  });
+};
+
+export const getReconcileMembershipMutationOptions = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof reconcileMembership>>,
+    TError,
+    { id: number },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof reconcileMembership>>,
+  TError,
+  { id: number },
+  TContext
+> => {
+  const mutationKey = ["reconcileMembership"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof reconcileMembership>>,
+    { id: number }
+  > = (props) => {
+    const { id } = props ?? {};
+
+    return reconcileMembership(id, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type ReconcileMembershipMutationResult = NonNullable<
+  Awaited<ReturnType<typeof reconcileMembership>>
+>;
+
+export type ReconcileMembershipMutationError = ErrorType<unknown>;
+
+/**
+ * @summary Re-check on-chain SPL balance and update membership row to match
+ */
+export const useReconcileMembership = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof reconcileMembership>>,
+    TError,
+    { id: number },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof reconcileMembership>>,
+  TError,
+  { id: number },
+  TContext
+> => {
+  return useMutation(getReconcileMembershipMutationOptions(options));
 };
 
 /**

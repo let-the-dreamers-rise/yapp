@@ -13,4 +13,8 @@ export type GroupDetail = Group & {
   members: GroupMember[];
   recentMessages: Message[];
   isMember: boolean;
+  /** True when the requester is not a holder and message bodies are hidden. */
+  previewLocked: boolean;
+  /** Total recent messages in the room (visible regardless of preview). */
+  messageCount: number;
 };

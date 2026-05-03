@@ -9,6 +9,10 @@ type SolanaProvider = {
     message: Uint8Array,
     encoding?: "utf8",
   ): Promise<{ signature: Uint8Array; publicKey?: { toString(): string } }>;
+  signAndSendTransaction?(
+    tx: unknown,
+  ): Promise<{ signature: string; publicKey?: { toString(): string } }>;
+  signTransaction?<T>(tx: T): Promise<T>;
 };
 
 declare global {
@@ -73,4 +77,54 @@ export async function signLinkMessage(
     publicKey,
     signatureBase58: encodeBase58(result.signature),
   };
+}
+
+function base64ToUint8(b64: string): Uint8Array {
+  const bin = atob(b64);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return bytes;
+}
+
+/**
+ * Sign + broadcast a backend-built transaction. Returns the on-chain signature
+ * once the wallet acks it. Caller is expected to poll the backend's confirm
+ * endpoint, which checks finality via the RPC.
+ */
+export async function signAndSendBase64Tx(
+  provider: SolanaProvider,
+  txBase64: string,
+): Promise<string> {
+  await provider.connect();
+  const raw = base64ToUint8(txBase64);
+
+  // Phantom-style helper that signs + sends in one call
+  if (provider.signAndSendTransaction) {
+    const { VersionedTransaction } = await import("@solana/web3.js");
+    const vt = VersionedTransaction.deserialize(raw);
+    const out = await provider.signAndSendTransaction(vt);
+    return out.signature;
+  }
+
+  // Fallback: signTransaction + manual sendRawTransaction over public RPC
+  if (provider.signTransaction) {
+    const { VersionedTransaction, Connection } = await import(
+      "@solana/web3.js"
+    );
+    const vt = VersionedTransaction.deserialize(raw);
+    const signed = await provider.signTransaction(vt);
+    const conn = new Connection(
+      "https://api.mainnet-beta.solana.com",
+      "confirmed",
+    );
+    const sig = await conn.sendRawTransaction(signed.serialize(), {
+      skipPreflight: false,
+      maxRetries: 3,
+    });
+    return sig;
+  }
+
+  throw new Error(
+    "Connected wallet doesn't support transaction signing. Use Phantom or Solflare.",
+  );
 }

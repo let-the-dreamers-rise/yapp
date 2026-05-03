@@ -1,11 +1,16 @@
 import { Link, useLocation } from "wouter";
-import { useEffect } from "react";
-import { useGetMe, useGetMyHoldings } from "@workspace/api-client-react";
+import { useEffect, useState } from "react";
+import { useGetMe, useGetMyHoldings, getGetMyHoldingsQueryKey, useBuildSell, useConfirmSell } from "@workspace/api-client-react";
+import { useQueryClient } from "@tanstack/react-query";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { formatUsd, formatCompactUsd, formatBps } from "@/lib/format";
 import { Wallet, ArrowRight, Zap, TrendingUp, TrendingDown } from "lucide-react";
 import { WalletLinkCard } from "@/components/wallet-link-card";
+import { SellSheet } from "@/components/buy-sell-sheet";
+import { TxLifecycleDialog, useTxLifecycle } from "@/components/tx-lifecycle-dialog";
+import { detectWallet, signAndSendBase64Tx } from "@/lib/solana-wallet";
+import { toast } from "sonner";
 
 export default function MyHoldings() {
   const { data: me, isLoading: meLoading } = useGetMe();
@@ -16,6 +21,56 @@ export default function MyHoldings() {
   }, [meLoading, me, setLocation]);
 
   const { data, isLoading } = useGetMyHoldings();
+  const queryClient = useQueryClient();
+  const buildSell = useBuildSell();
+  const confirmSell = useConfirmSell();
+  const tx = useTxLifecycle();
+  const [sellTarget, setSellTarget] = useState<{ id: number; ticker: string } | null>(null);
+
+  const handleSellConfirmed = async (tokenAmount: number, slippageBps: number) => {
+    if (!sellTarget) return;
+    const groupId = sellTarget.id;
+    const ticker = sellTarget.ticker;
+    setSellTarget(null);
+    tx.start();
+    tx.setStage("building");
+    let built;
+    try {
+      built = await buildSell.mutateAsync({ id: groupId, data: { tokenAmount, slippageBps } });
+    } catch (err) {
+      tx.fail(err instanceof Error ? err.message : "Build failed");
+      return;
+    }
+    tx.setMode(built.mode === "live" ? "live" : "demo");
+
+    let signature: string;
+    if (built.mode === "demo") {
+      signature = built.demoSignature || `demo-${Date.now()}`;
+      if (built.reason) toast.message(`Sell $${ticker} (demo)`, { description: built.reason });
+    } else {
+      if (!built.txBase64) { tx.fail("Server returned no transaction"); return; }
+      const wallet = detectWallet();
+      if (!wallet) { tx.fail("No Solana wallet detected"); return; }
+      tx.setStage("awaiting-signature");
+      try {
+        signature = await signAndSendBase64Tx(wallet.provider, built.txBase64);
+      } catch (err) {
+        tx.fail(err instanceof Error ? err.message : "Wallet rejected");
+        return;
+      }
+      tx.setStage("broadcasting");
+      tx.setTxSignature(signature);
+    }
+    tx.setStage("confirming");
+    try {
+      const r = await confirmSell.mutateAsync({ id: groupId, data: { txSignature: signature } });
+      tx.setTxSignature(r.txSignature);
+      tx.setStage("success");
+      queryClient.invalidateQueries({ queryKey: getGetMyHoldingsQueryKey() });
+    } catch (err) {
+      tx.fail(err instanceof Error ? err.message : "Confirm failed");
+    }
+  };
 
   if (!me?.user) {
     return (
@@ -124,9 +179,23 @@ export default function MyHoldings() {
             const projPct = (row.projectedBasisPoints / 10000) * 100;
             const curPct = (row.basisPoints / 10000) * 100;
             return (
-              <Link key={row.group.id} href={`/groups/${row.group.id}`}>
-                <Card className="bg-card/40 backdrop-blur border-border/50 hover:border-primary/50 cursor-pointer transition-colors">
-                  <CardContent className="p-5">
+              <Card key={row.group.id} className="bg-card/40 backdrop-blur border-border/50 hover:border-primary/50 transition-colors">
+                <CardContent className="p-5">
+                  <div className="flex items-center justify-end gap-2 mb-2">
+                    <Link href={`/groups/${row.group.id}`}>
+                      <Button variant="ghost" size="sm" className="font-mono text-[10px] h-7">OPEN ROOM</Button>
+                    </Link>
+                    {row.role !== "admin" && (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="font-mono text-[10px] h-7 border-destructive/40 text-destructive hover:bg-destructive hover:text-destructive-foreground"
+                        onClick={() => setSellTarget({ id: row.group.id, ticker: row.group.ticker })}
+                      >
+                        SELL
+                      </Button>
+                    )}
+                  </div>
                     <div className="flex items-center gap-5 mb-3">
                       <div className="w-12 h-12 rounded-full bg-secondary flex items-center justify-center font-mono font-bold border border-border shrink-0 overflow-hidden">
                         {row.group.imageUrl ? (
@@ -206,13 +275,29 @@ export default function MyHoldings() {
                         />
                       </div>
                     </div>
-                  </CardContent>
-                </Card>
-              </Link>
+                </CardContent>
+              </Card>
             );
           })}
         </div>
       )}
+
+      <SellSheet
+        open={!!sellTarget}
+        onClose={() => setSellTarget(null)}
+        ticker={sellTarget?.ticker || ""}
+        onConfirm={handleSellConfirmed}
+      />
+
+      <TxLifecycleDialog
+        open={tx.open}
+        onClose={tx.reset}
+        title={`Sell transaction`}
+        stage={tx.stage}
+        mode={tx.mode}
+        txSignature={tx.txSignature}
+        errorMessage={tx.errorMessage}
+      />
     </div>
   );
 }

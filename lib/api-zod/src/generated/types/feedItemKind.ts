@@ -13,4 +13,6 @@ export const FeedItemKind = {
   tip: "tip",
   rebalance: "rebalance",
   message: "message",
+  buy: "buy",
+  sell: "sell",
 } as const;

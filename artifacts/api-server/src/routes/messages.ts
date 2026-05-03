@@ -25,20 +25,14 @@ const router: IRouter = Router();
 
 router.get("/groups/:id/messages", async (req, res): Promise<void> => {
   const userId = req.session.userId;
-  if (!userId) {
-    res.status(401).json({ error: "Not signed in" });
-    return;
-  }
   const idRaw = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
   const id = Number(idRaw);
   if (!Number.isFinite(id)) {
     res.status(400).json({ error: "Invalid id" });
     return;
   }
-  if (!(await isGroupHolder(id, userId))) {
-    res
-      .status(403)
-      .json({ error: "You must be a holder of this group's coin to read messages" });
+  if (!userId || !(await isGroupHolder(id, userId))) {
+    res.json([]);
     return;
   }
   const parsed = ListGroupMessagesQueryParams.safeParse(req.query);

@@ -24,6 +24,14 @@ export function TopNav() {
           <Terminal className="h-5 w-5" />
           <span className="font-mono font-bold text-glow tracking-tight">GROUPCHAT</span>
         </Link>
+        {me && me.bagsLiveMode === false && (
+          <span
+            className="mr-4 font-mono text-[9px] tracking-wider px-2 py-0.5 rounded border border-yellow-500/40 bg-yellow-500/10 text-yellow-400"
+            title="On-chain actions are simulated. Set BAGS_API_KEY to enable live mode."
+          >
+            DEMO MODE
+          </span>
+        )}
         <div className="flex flex-1 items-center gap-6 text-sm font-medium">
           <Link href="/groups" className="text-muted-foreground hover:text-foreground transition-colors">
             Markets

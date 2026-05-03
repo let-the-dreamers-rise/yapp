@@ -233,11 +233,17 @@ router.get("/groups/:id", async (req, res): Promise<void> => {
   const isMember =
     !!userId && memberRows.some((r) => r.u.id === userId);
 
+  // Token-gate: hide message bodies from non-holders. They still see member
+  // list, activity, and metadata so they can decide whether to buy in.
+  const safeMessages = isMember ? recentMessages : [];
+
   res.json({
     ...serializeGroup(group, memberRows.length),
     members,
-    recentMessages,
+    recentMessages: safeMessages,
     isMember,
+    previewLocked: !isMember,
+    messageCount: recentMessages.length,
   });
 });
 

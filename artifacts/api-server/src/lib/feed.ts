@@ -1,7 +1,7 @@
 import { db, feedEventsTable } from "@workspace/db";
 
 export async function recordFeedEvent(input: {
-  kind: "launch" | "tip" | "rebalance" | "message";
+  kind: "launch" | "tip" | "rebalance" | "message" | "buy" | "sell";
   groupId: number;
   actorId: number;
   summary: string;

@@ -9,4 +9,6 @@ import type { User } from "./user";
 
 export interface MeResponse {
   user: User | null;
+  /** When false, all on-chain actions are simulated and labeled DEMO. */
+  bagsLiveMode: boolean;
 }

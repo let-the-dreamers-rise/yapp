@@ -5,18 +5,24 @@ import {
   useListGroupMembers, getListGroupMembersQueryKey,
   useListGroupMessages, getListGroupMessagesQueryKey,
   useGetGroupActivity, getGetGroupActivityQueryKey,
-  usePostMessage, useTipMessage, useReactToMessage, useRebalanceGroup,
-  useJoinGroup, useGetMe
+  usePostMessage, useReactToMessage, useRebalanceGroup,
+  useGetMe,
+  useBuildBuy, useConfirmBuy,
+  useBuildTip, useConfirmTip,
+  useReconcileMembership,
 } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { formatUsd, formatCompactUsd, formatBps } from "@/lib/format";
-import { Send, Zap, Coins, TrendingUp, ArrowRight, AlertCircle, Activity, Users, Plus, ShieldCheck, Info } from "lucide-react";
+import { Send, Coins, TrendingUp, ArrowRight, AlertCircle, Activity, Users, Plus, ShieldCheck, Info, Lock, Eye } from "lucide-react";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
+import { TxLifecycleDialog, useTxLifecycle } from "@/components/tx-lifecycle-dialog";
+import { BuySheet } from "@/components/buy-sell-sheet";
+import { detectWallet, signAndSendBase64Tx } from "@/lib/solana-wallet";
 
 export default function GroupRoom() {
   const { id } = useParams();
@@ -30,16 +36,23 @@ export default function GroupRoom() {
   const { data: activity } = useGetGroupActivity(groupId);
 
   const postMessage = usePostMessage();
-  const tipMessage = useTipMessage();
   const reactToMessage = useReactToMessage();
   const rebalanceGroup = useRebalanceGroup();
-  const joinGroup = useJoinGroup();
+  const buildBuy = useBuildBuy();
+  const confirmBuy = useConfirmBuy();
+  const buildTip = useBuildTip();
+  const confirmTip = useConfirmTip();
+  const reconcile = useReconcileMembership();
 
   const [messageContent, setMessageContent] = useState("");
+  const [buyOpen, setBuyOpen] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const wsRef = useRef<WebSocket | null>(null);
 
-  const isMember = !!me?.user && !!members?.some(m => m.user.id === me.user!.id);
+  const isMember = !!group?.isMember;
+  const previewLocked = !!group?.previewLocked;
+
+  const tx = useTxLifecycle();
 
   const invalidateAll = () => {
     queryClient.invalidateQueries({ queryKey: getListGroupMessagesQueryKey(groupId) });
@@ -77,19 +90,85 @@ export default function GroupRoom() {
     }
   };
 
+  const runSwapFlow = async (
+    buildFn: () => Promise<{ mode: string; txBase64?: string | null; demoSignature?: string | null; reason?: string | null }>,
+    confirmFn: (signature: string) => Promise<{ mode: string; txSignature: string }>,
+    label: string,
+    details: React.ReactNode,
+  ) => {
+    tx.start();
+    tx.setStage("building");
+    let built;
+    try {
+      built = await buildFn();
+    } catch (err) {
+      tx.fail(err instanceof Error ? err.message : "Failed to build transaction");
+      return null;
+    }
+    tx.setMode(built.mode === "live" ? "live" : "demo");
+
+    let signature: string;
+    if (built.mode === "demo") {
+      signature = built.demoSignature || `demo-${Date.now()}`;
+      if (built.reason) toast.message(`${label} (demo)`, { description: built.reason });
+    } else {
+      if (!built.txBase64) { tx.fail("Server did not return a transaction"); return null; }
+      const wallet = detectWallet();
+      if (!wallet) { tx.fail("No Solana wallet detected. Install Phantom or Solflare."); return null; }
+      tx.setStage("awaiting-signature");
+      try {
+        signature = await signAndSendBase64Tx(wallet.provider, built.txBase64);
+      } catch (err) {
+        tx.fail(err instanceof Error ? err.message : "Wallet rejected the transaction");
+        return null;
+      }
+      tx.setStage("broadcasting");
+      tx.setTxSignature(signature);
+    }
+
+    tx.setStage("confirming");
+    try {
+      const confirmed = await confirmFn(signature);
+      tx.setTxSignature(confirmed.txSignature);
+      tx.setStage("success");
+      invalidateAll();
+      return confirmed;
+    } catch (err) {
+      tx.fail(err instanceof Error ? err.message : "Confirmation failed");
+      return null;
+    }
+  };
+
+  const handleBuyConfirmed = async (solAmount: number, slippageBps: number) => {
+    setBuyOpen(false);
+    await runSwapFlow(
+      async () => buildBuy.mutateAsync({ id: groupId, data: { solAmount, slippageBps } }),
+      async (sig) => confirmBuy.mutateAsync({ id: groupId, data: { txSignature: sig } }),
+      `Buy $${group?.ticker}`,
+      <>
+        <div>Action: <span className="text-foreground">Buy ${group?.ticker}</span></div>
+        <div>SOL in: <span className="text-foreground">{solAmount}</span></div>
+        <div>Slippage: <span className="text-foreground">{slippageBps} bps</span></div>
+      </>,
+    );
+  };
+
   const handleTip = async (messageId: number) => {
     if (!me?.user) { toast.error("Connect to tip"); return; }
-    try {
-      const result = await tipMessage.mutateAsync({ id: groupId, messageId, data: { amountTokens: 100 } });
-      toast.success(
-        <div className="flex flex-col">
-          <span className="font-bold">Tip Sent · 100 ${group?.ticker}</span>
-          <span className="font-mono text-[10px] text-muted-foreground truncate max-w-[220px]">{result.txSignature}</span>
-        </div>
-      );
-    } catch {
-      toast.error("Failed to send tip");
-    }
+    if (!isMember) { toast.error(`Hold $${group?.ticker} to tip`); return; }
+    const amountTokens = 100;
+    await runSwapFlow(
+      async () => buildTip.mutateAsync({ id: groupId, messageId, data: { amountTokens } }),
+      async (sig) => {
+        const r = await confirmTip.mutateAsync({ id: groupId, messageId, data: { txSignature: sig, amountTokens } });
+        return { mode: r.mode, txSignature: r.tip.txSignature || sig };
+      },
+      `Tip ${amountTokens} $${group?.ticker}`,
+      <>
+        <div>Action: <span className="text-foreground">Tip {amountTokens} ${group?.ticker}</span></div>
+        <div>Recipient: <span className="text-foreground">message #{messageId}</span></div>
+      </>,
+    );
   };
 
   const handleReact = async (messageId: number, emoji: string) => {
@@ -114,19 +193,20 @@ export default function GroupRoom() {
     }
   };
 
-  const handleJoin = async () => {
-    if (!me?.user) { toast.error("Connect X to buy in"); return; }
+  const handleReconcile = async () => {
     try {
-      await joinGroup.mutateAsync({ id: groupId });
+      const r = await reconcile.mutateAsync({ id: groupId });
       toast.success(
         <div className="flex flex-col">
-          <span className="font-bold">You hold ${group?.ticker}</span>
-          <span className="text-xs text-muted-foreground">Chat unlocked. Earn fees by participating.</span>
+          <span className="font-bold">{r.isHolder ? "Holder confirmed" : "Not a holder"}</span>
+          <span className="text-[10px] font-mono text-muted-foreground">
+            {r.mode === "live" ? `On-chain balance: ${r.onChainBalance ?? 0}` : `Mode: ${r.mode}`}
+          </span>
         </div>
       );
       invalidateAll();
     } catch {
-      toast.error("Failed to join");
+      toast.error("Reconcile failed");
     }
   };
 
@@ -157,6 +237,11 @@ export default function GroupRoom() {
                 <ShieldCheck className="h-2.5 w-2.5 mr-0.5" /> HOLDER
               </Badge>
             )}
+            {previewLocked && (
+              <Badge className="text-[9px] font-mono bg-yellow-500/10 text-yellow-400 border-yellow-500/30 px-1.5 py-0">
+                <Lock className="h-2.5 w-2.5 mr-0.5" /> PREVIEW
+              </Badge>
+            )}
           </div>
           <p className="text-[11px] text-muted-foreground font-mono truncate">{group.name}</p>
         </div>
@@ -168,13 +253,24 @@ export default function GroupRoom() {
         </div>
         {!isMember && me?.user && (
           <Button
-            onClick={handleJoin}
-            disabled={joinGroup.isPending}
+            onClick={() => setBuyOpen(true)}
             size="sm"
             className="font-mono bg-primary text-primary-foreground hover:bg-primary/90 box-glow shrink-0"
           >
             <Plus className="h-3 w-3 mr-1" />
-            {joinGroup.isPending ? "BUYING..." : `BUY $${group.ticker}`}
+            BUY ${group.ticker}
+          </Button>
+        )}
+        {isMember && me?.user?.walletAddress && (
+          <Button
+            onClick={handleReconcile}
+            size="sm"
+            variant="outline"
+            disabled={reconcile.isPending}
+            className="font-mono text-[10px] shrink-0"
+            title="Re-check on-chain balance"
+          >
+            {reconcile.isPending ? "..." : "SYNC"}
           </Button>
         )}
       </div>
@@ -213,97 +309,103 @@ export default function GroupRoom() {
         {/* CENTER: CHAT */}
         <section className="flex-1 flex flex-col min-w-0 bg-background relative min-h-0">
           <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top,hsla(var(--primary)/0.04)_0%,transparent_60%)] pointer-events-none" />
-          <div className="flex-1 overflow-y-auto px-4 md:px-6 py-4 space-y-5 z-10">
-            {messages?.map(msg => (
-              <div key={msg.id} className="flex gap-3 group/msg">
-                <div className="w-9 h-9 rounded-full bg-secondary shrink-0 border border-border/50 flex items-center justify-center font-mono text-xs">
-                  {msg.user.xHandle.slice(0, 2).toUpperCase()}
-                </div>
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-baseline gap-2 mb-0.5">
-                    <span className="font-bold font-mono text-sm text-glow-accent">{msg.user.xHandle}</span>
-                    <span className="text-[10px] text-muted-foreground font-mono">
-                      {new Date(msg.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                    </span>
-                    {msg.tipTotalUsd > 0 && (
-                      <Badge className="h-5 font-mono text-[10px] bg-yellow-500/10 text-yellow-400 border-yellow-500/30 px-1.5">
-                        <Coins className="h-2.5 w-2.5 mr-0.5" /> +{formatUsd(msg.tipTotalUsd)}
-                      </Badge>
-                    )}
-                  </div>
-                  <div className="text-sm text-foreground/95 whitespace-pre-wrap leading-relaxed break-words">
-                    {msg.content}
-                  </div>
-                  {msg.reactionCount > 0 && (
-                    <div className="mt-1.5 flex gap-1">
-                      <span className="text-[10px] font-mono bg-card/60 border border-border/40 rounded px-1.5 py-0.5 text-accent">
-                        {msg.reactionCount} reactions
-                      </span>
-                    </div>
-                  )}
-                  <div className="mt-1.5 flex items-center gap-1 opacity-0 group-hover/msg:opacity-100 transition-opacity">
-                    <Button
-                      variant="ghost" size="sm"
-                      className="h-6 px-2 text-[10px] font-mono hover:bg-primary/15 hover:text-primary"
-                      onClick={() => handleTip(msg.id)}
-                      disabled={tipMessage.isPending || !isMember}
-                      title={!isMember ? "Hold $" + group.ticker + " to tip" : "Tip 100 $" + group.ticker}
-                    >
-                      <Coins className="h-3 w-3 mr-1" /> TIP
-                    </Button>
-                    {["fire", "rocket", "100"].map(e => (
-                      <Button
-                        key={e}
-                        variant="ghost" size="sm"
-                        className="h-6 px-2 text-[10px] font-mono hover:bg-accent/15 hover:text-accent"
-                        onClick={() => handleReact(msg.id, e)}
-                        disabled={!isMember}
-                      >
-                        {e}
-                      </Button>
-                    ))}
-                  </div>
-                </div>
-              </div>
-            ))}
-            <div ref={messagesEndRef} />
-          </div>
 
-          <div className="p-3 md:p-4 border-t border-border/50 bg-background/80 backdrop-blur z-10 shrink-0">
-            {!me?.user ? (
-              <Link href="/login">
-                <div className="bg-card/50 border border-primary/30 rounded-md p-3 text-center text-sm font-mono text-primary flex items-center justify-center gap-2 hover:bg-primary/10 transition-colors cursor-pointer">
-                  <AlertCircle className="h-4 w-4" /> CONNECT X TO TRANSMIT
-                </div>
-              </Link>
-            ) : !isMember ? (
-              <button
-                onClick={handleJoin}
-                disabled={joinGroup.isPending}
-                className="w-full bg-primary/10 border border-primary/40 rounded-md p-3 text-center text-sm font-mono text-primary flex items-center justify-center gap-2 hover:bg-primary/20 transition-colors disabled:opacity-50"
-              >
-                <Plus className="h-4 w-4" /> {joinGroup.isPending ? "BUYING..." : `BUY $${group.ticker} TO UNLOCK CHAT`}
-              </button>
-            ) : (
-              <form onSubmit={handlePostMessage} className="flex gap-2">
-                <Input
-                  value={messageContent}
-                  onChange={e => setMessageContent(e.target.value)}
-                  placeholder={`Broadcast to $${group.ticker} holders...`}
-                  className="flex-1 bg-card/50 border-primary/30 focus-visible:ring-primary/50 font-mono"
-                  disabled={postMessage.isPending}
-                  maxLength={500}
-                />
-                <Button
-                  type="submit" size="icon"
-                  className="bg-primary text-primary-foreground hover:bg-primary/90 shrink-0 box-glow"
-                  disabled={postMessage.isPending || !messageContent.trim()}
-                >
-                  <Send className="h-4 w-4" />
-                </Button>
-              </form>
-            )}
-          </div>
+          {previewLocked ? (
+            <PreviewPane
+              ticker={group.ticker}
+              messageCount={group.messageCount}
+              messages={messages || []}
+              recentTipUsd={messages?.reduce((s, m) => s + m.tipTotalUsd, 0) || 0}
+              onBuy={() => setBuyOpen(true)}
+              connected={!!me?.user}
+            />
+          ) : (
+            <>
+              <div className="flex-1 overflow-y-auto px-4 md:px-6 py-4 space-y-5 z-10">
+                {messages?.map(msg => (
+                  <div key={msg.id} className="flex gap-3 group/msg">
+                    <div className="w-9 h-9 rounded-full bg-secondary shrink-0 border border-border/50 flex items-center justify-center font-mono text-xs">
+                      {msg.user.xHandle.slice(0, 2).toUpperCase()}
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-baseline gap-2 mb-0.5">
+                        <span className="font-bold font-mono text-sm text-glow-accent">{msg.user.xHandle}</span>
+                        <span className="text-[10px] text-muted-foreground font-mono">
+                          {new Date(msg.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                        </span>
+                        {msg.tipTotalUsd > 0 && (
+                          <Badge className="h-5 font-mono text-[10px] bg-yellow-500/10 text-yellow-400 border-yellow-500/30 px-1.5">
+                            <Coins className="h-2.5 w-2.5 mr-0.5" /> +{formatUsd(msg.tipTotalUsd)}
+                          </Badge>
+                        )}
+                      </div>
+                      <div className="text-sm text-foreground/95 whitespace-pre-wrap leading-relaxed break-words">
+                        {msg.content}
+                      </div>
+                      {msg.reactionCount > 0 && (
+                        <div className="mt-1.5 flex gap-1">
+                          <span className="text-[10px] font-mono bg-card/60 border border-border/40 rounded px-1.5 py-0.5 text-accent">
+                            {msg.reactionCount} reactions
+                          </span>
+                        </div>
+                      )}
+                      <div className="mt-1.5 flex items-center gap-1 opacity-0 group-hover/msg:opacity-100 transition-opacity">
+                        <Button
+                          variant="ghost" size="sm"
+                          className="h-6 px-2 text-[10px] font-mono hover:bg-primary/15 hover:text-primary"
+                          onClick={() => handleTip(msg.id)}
+                          disabled={!isMember}
+                          title={!isMember ? `Hold $${group.ticker} to tip` : `Tip 100 $${group.ticker}`}
+                        >
+                          <Coins className="h-3 w-3 mr-1" /> TIP
+                        </Button>
+                        {["fire", "rocket", "100"].map(e => (
+                          <Button
+                            key={e}
+                            variant="ghost" size="sm"
+                            className="h-6 px-2 text-[10px] font-mono hover:bg-accent/15 hover:text-accent"
+                            onClick={() => handleReact(msg.id, e)}
+                            disabled={!isMember}
+                          >
+                            {e}
+                          </Button>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+                ))}
+                <div ref={messagesEndRef} />
+              </div>
+
+              <div className="p-3 md:p-4 border-t border-border/50 bg-background/80 backdrop-blur z-10 shrink-0">
+                {!me?.user ? (
+                  <Link href="/login">
+                    <div className="bg-card/50 border border-primary/30 rounded-md p-3 text-center text-sm font-mono text-primary flex items-center justify-center gap-2 hover:bg-primary/10 transition-colors cursor-pointer">
+                      <AlertCircle className="h-4 w-4" /> CONNECT X TO TRANSMIT
+                    </div>
+                  </Link>
+                ) : (
+                  <form onSubmit={handlePostMessage} className="flex gap-2">
+                    <Input
+                      value={messageContent}
+                      onChange={e => setMessageContent(e.target.value)}
+                      placeholder={`Broadcast to $${group.ticker} holders...`}
+                      className="flex-1 bg-card/50 border-primary/30 focus-visible:ring-primary/50 font-mono"
+                      disabled={postMessage.isPending}
+                      maxLength={500}
+                    />
+                    <Button
+                      type="submit" size="icon"
+                      className="bg-primary text-primary-foreground hover:bg-primary/90 shrink-0 box-glow"
+                      disabled={postMessage.isPending || !messageContent.trim()}
+                    >
+                      <Send className="h-4 w-4" />
+                    </Button>
+                  </form>
+                )}
+              </div>
+            </>
+          )}
         </section>
 
         {/* RIGHT: ACTIVITY / REBALANCE */}
@@ -403,6 +505,94 @@ export default function GroupRoom() {
           </div>
         </aside>
       </div>
+
+      <BuySheet
+        open={buyOpen}
+        onClose={() => setBuyOpen(false)}
+        ticker={group.ticker}
+        onConfirm={handleBuyConfirmed}
+      />
+
+      <TxLifecycleDialog
+        open={tx.open}
+        onClose={tx.reset}
+        title={`$${group.ticker} transaction`}
+        stage={tx.stage}
+        mode={tx.mode}
+        txSignature={tx.txSignature}
+        errorMessage={tx.errorMessage}
+      />
+    </div>
+  );
+}
+
+function PreviewPane({
+  ticker, messageCount, messages, recentTipUsd, onBuy, connected,
+}: {
+  ticker: string;
+  messageCount: number;
+  messages: Array<{ id: number; user: { xHandle: string }; createdAt: string; tipTotalUsd: number; reactionCount: number }>;
+  recentTipUsd: number;
+  onBuy: () => void;
+  connected: boolean;
+}) {
+  return (
+    <div className="flex-1 flex flex-col items-center justify-center p-6 z-10 text-center max-w-2xl mx-auto">
+      <Lock className="h-10 w-10 text-yellow-400 mb-3" />
+      <h2 className="font-mono text-2xl font-bold text-glow mb-2">CHAT IS TOKEN-GATED</h2>
+      <p className="font-mono text-sm text-muted-foreground mb-6 max-w-md">
+        Only ${ticker} holders can read messages and tip. Buy in to unlock the room. You can sell anytime.
+      </p>
+
+      <div className="grid grid-cols-3 gap-3 w-full max-w-md mb-6">
+        <Card className="bg-card/40 border-border/50">
+          <CardContent className="p-3">
+            <div className="text-[9px] font-mono text-muted-foreground">RECENT MSGS</div>
+            <div className="font-mono text-xl font-bold">{messageCount}</div>
+          </CardContent>
+        </Card>
+        <Card className="bg-card/40 border-border/50">
+          <CardContent className="p-3">
+            <div className="text-[9px] font-mono text-muted-foreground">TIPS PAID</div>
+            <div className="font-mono text-xl font-bold text-yellow-400">{formatUsd(recentTipUsd)}</div>
+          </CardContent>
+        </Card>
+        <Card className="bg-card/40 border-border/50">
+          <CardContent className="p-3">
+            <div className="text-[9px] font-mono text-muted-foreground">ACTIVE NOW</div>
+            <div className="font-mono text-xl font-bold flex items-center gap-1 justify-center">
+              <Eye className="h-4 w-4 text-primary" /> {new Set(messages.map(m => m.user.xHandle)).size}
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+
+      {messages.length > 0 && (
+        <div className="w-full max-w-md border border-border/50 rounded bg-card/30 p-3 mb-6">
+          <div className="text-[9px] font-mono text-muted-foreground tracking-wider mb-2">RECENT ACTIVITY (METADATA)</div>
+          <div className="space-y-1.5">
+            {messages.slice(-5).reverse().map(m => (
+              <div key={m.id} className="flex items-center gap-2 font-mono text-[11px] text-left">
+                <span className="text-primary truncate w-20">{m.user.xHandle}</span>
+                <span className="flex-1 text-muted-foreground italic">[message hidden]</span>
+                <span className="text-[9px] text-muted-foreground">{new Date(m.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {connected ? (
+        <Button onClick={onBuy} size="lg" className="font-mono bg-primary text-primary-foreground hover:bg-primary/90 box-glow">
+          <Plus className="h-4 w-4 mr-2" /> BUY ${ticker} TO UNLOCK
+        </Button>
+      ) : (
+        <Link href="/login">
+          <Button size="lg" className="font-mono bg-primary text-primary-foreground hover:bg-primary/90 box-glow">
+            CONNECT X TO BUY IN
+          </Button>
+        </Link>
+      )}
     </div>
   );
 }

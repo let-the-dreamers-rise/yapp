@@ -457,6 +457,162 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
 
+  /config:
+    get:
+      operationId: getAppConfig
+      tags: [config]
+      summary: Server configuration flags (live vs demo mode)
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AppConfig"
+
+  /groups/{id}/buy/build:
+    post:
+      operationId: buildBuy
+      tags: [trades]
+      summary: Build a buy transaction (live) or simulated buy quote (demo)
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BuildBuyBody"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BuildSwapResponse"
+
+  /groups/{id}/buy/confirm:
+    post:
+      operationId: confirmBuy
+      tags: [trades]
+      summary: Confirm a buy after the wallet has signed and broadcast
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ConfirmTxBody"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BuyConfirmResponse"
+
+  /groups/{id}/sell/build:
+    post:
+      operationId: buildSell
+      tags: [trades]
+      summary: Build a sell transaction (live) or simulated sell quote (demo)
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BuildSellBody"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BuildSwapResponse"
+
+  /groups/{id}/sell/confirm:
+    post:
+      operationId: confirmSell
+      tags: [trades]
+      summary: Confirm a sell and remove membership when balance hits zero
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ConfirmTxBody"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SellConfirmResponse"
+
+  /groups/{id}/messages/{messageId}/tip/build:
+    post:
+      operationId: buildTip
+      tags: [trades]
+      summary: Build an SPL token transfer for a tip (live) or simulated quote (demo)
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+        - { name: messageId, in: path, required: true, schema: { type: integer } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BuildTipBody"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BuildTipResponse"
+
+  /groups/{id}/messages/{messageId}/tip/confirm:
+    post:
+      operationId: confirmTip
+      tags: [trades]
+      summary: Record a tip after the user wallet signed and broadcast it
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+        - { name: messageId, in: path, required: true, schema: { type: integer } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ConfirmTipBody"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConfirmTipResponse"
+
+  /groups/{id}/reconcile:
+    post:
+      operationId: reconcileMembership
+      tags: [trades]
+      summary: Re-check on-chain SPL balance and update membership row to match
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReconcileResponse"
+
   /leaderboard:
     get:
       operationId: getLeaderboard
@@ -579,7 +735,167 @@ components:
           oneOf:
             - $ref: "#/components/schemas/User"
             - type: "null"
-      required: [user]
+        bagsLiveMode:
+          type: boolean
+          description: When false, all on-chain actions are simulated and labeled DEMO.
+      required: [user, bagsLiveMode]
+
+    AppConfig:
+      type: object
+      properties:
+        bagsLiveMode:
+          type: boolean
+        protocolBps:
+          type: integer
+        partnerKey:
+          type: string
+      required: [bagsLiveMode, protocolBps, partnerKey]
+
+    BuildBuyBody:
+      type: object
+      properties:
+        solAmount:
+          type: number
+          minimum: 0.0001
+          maximum: 10
+        slippageBps:
+          type: integer
+          minimum: 10
+          maximum: 2000
+      required: [solAmount]
+
+    BuildSellBody:
+      type: object
+      properties:
+        tokenAmount:
+          type: number
+          minimum: 0.000001
+        slippageBps:
+          type: integer
+          minimum: 10
+          maximum: 2000
+      required: [tokenAmount]
+
+    BuildSwapResponse:
+      type: object
+      properties:
+        mode:
+          type: string
+          enum: [live, demo]
+        txBase64:
+          type: ["string", "null"]
+        demoSignature:
+          type: ["string", "null"]
+        expectedTokens:
+          type: number
+        expectedSol:
+          type: number
+        priceImpactPct:
+          type: number
+        slippageBps:
+          type: integer
+        reason:
+          type: ["string", "null"]
+      required: [mode, expectedTokens, expectedSol, priceImpactPct, slippageBps]
+
+    ConfirmTxBody:
+      type: object
+      properties:
+        txSignature:
+          type: string
+          minLength: 1
+        expectedTokens:
+          type: number
+        expectedSol:
+          type: number
+      required: [txSignature]
+
+    BuyConfirmResponse:
+      type: object
+      properties:
+        mode:
+          type: string
+          enum: [live, demo]
+        txSignature:
+          type: string
+        membership:
+          $ref: "#/components/schemas/GroupMember"
+        onChainBalance:
+          type: ["number", "null"]
+      required: [mode, txSignature, membership]
+
+    SellConfirmResponse:
+      type: object
+      properties:
+        mode:
+          type: string
+          enum: [live, demo]
+        txSignature:
+          type: string
+        removed:
+          type: boolean
+      required: [mode, txSignature, removed]
+
+    BuildTipBody:
+      type: object
+      properties:
+        amountTokens:
+          type: number
+          minimum: 0.000001
+      required: [amountTokens]
+
+    BuildTipResponse:
+      type: object
+      properties:
+        mode:
+          type: string
+          enum: [live, demo]
+        txBase64:
+          type: ["string", "null"]
+        demoSignature:
+          type: ["string", "null"]
+        amountTokens:
+          type: number
+        amountUsd:
+          type: number
+        recipient:
+          type: string
+        reason:
+          type: ["string", "null"]
+      required: [mode, amountTokens, amountUsd, recipient]
+
+    ConfirmTipBody:
+      type: object
+      properties:
+        txSignature:
+          type: string
+          minLength: 1
+        amountTokens:
+          type: number
+          minimum: 0.000001
+      required: [txSignature, amountTokens]
+
+    ConfirmTipResponse:
+      type: object
+      properties:
+        mode:
+          type: string
+          enum: [live, demo]
+        tip:
+          $ref: "#/components/schemas/Tip"
+      required: [mode, tip]
+
+    ReconcileResponse:
+      type: object
+      properties:
+        isHolder:
+          type: boolean
+        onChainBalance:
+          type: ["number", "null"]
+        mode:
+          type: string
+          enum: [demo, live, no-wallet, no-mint]
+      required: [isHolder, mode]
 
     WalletChallenge:
       type: object
@@ -691,7 +1007,13 @@ components:
                 $ref: "#/components/schemas/Message"
             isMember:
               type: boolean
-          required: [members, recentMessages, isMember]
+            previewLocked:
+              type: boolean
+              description: True when the requester is not a holder and message bodies are hidden.
+            messageCount:
+              type: integer
+              description: Total recent messages in the room (visible regardless of preview).
+          required: [members, recentMessages, isMember, previewLocked, messageCount]
 
     GroupMember:
       type: object
@@ -1067,7 +1389,7 @@ components:
           type: integer
         kind:
           type: string
-          enum: [launch, tip, rebalance, message]
+          enum: [launch, tip, rebalance, message, buy, sell]
         group:
           $ref: "#/components/schemas/Group"
         actor:

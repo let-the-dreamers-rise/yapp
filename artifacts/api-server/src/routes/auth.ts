@@ -20,9 +20,10 @@ import {
 const router: IRouter = Router();
 
 router.get("/me", async (req, res): Promise<void> => {
+  const liveMode = process.env["BAGS_LIVE_MODE"] === "true";
   const userId = req.session.userId;
   if (!userId) {
-    res.json({ user: null });
+    res.json({ user: null, bagsLiveMode: liveMode });
     return;
   }
   const [user] = await db
@@ -30,10 +31,10 @@ router.get("/me", async (req, res): Promise<void> => {
     .from(usersTable)
     .where(eq(usersTable.id, userId));
   if (!user) {
-    res.json({ user: null });
+    res.json({ user: null, bagsLiveMode: liveMode });
     return;
   }
-  res.json({ user: serializeUser(user) });
+  res.json({ user: serializeUser(user), bagsLiveMode: liveMode });
 });
 
 router.get("/auth/x/start", (req, res): void => {

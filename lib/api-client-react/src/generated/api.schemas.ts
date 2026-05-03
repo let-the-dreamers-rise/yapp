@@ -28,6 +28,191 @@ export interface User {
 
 export interface MeResponse {
   user: User | null;
+  /** When false, all on-chain actions are simulated and labeled DEMO. */
+  bagsLiveMode: boolean;
+}
+
+export interface AppConfig {
+  bagsLiveMode: boolean;
+  protocolBps: number;
+  partnerKey: string;
+}
+
+export interface BuildBuyBody {
+  /**
+   * @minimum 0.0001
+   * @maximum 10
+   */
+  solAmount: number;
+  /**
+   * @minimum 10
+   * @maximum 2000
+   */
+  slippageBps?: number;
+}
+
+export interface BuildSellBody {
+  /** @minimum 0.000001 */
+  tokenAmount: number;
+  /**
+   * @minimum 10
+   * @maximum 2000
+   */
+  slippageBps?: number;
+}
+
+export type BuildSwapResponseMode =
+  (typeof BuildSwapResponseMode)[keyof typeof BuildSwapResponseMode];
+
+export const BuildSwapResponseMode = {
+  live: "live",
+  demo: "demo",
+} as const;
+
+export interface BuildSwapResponse {
+  mode: BuildSwapResponseMode;
+  /** @nullable */
+  txBase64?: string | null;
+  /** @nullable */
+  demoSignature?: string | null;
+  expectedTokens: number;
+  expectedSol: number;
+  priceImpactPct: number;
+  slippageBps: number;
+  /** @nullable */
+  reason?: string | null;
+}
+
+export interface ConfirmTxBody {
+  /** @minLength 1 */
+  txSignature: string;
+  expectedTokens?: number;
+  expectedSol?: number;
+}
+
+export type BuyConfirmResponseMode =
+  (typeof BuyConfirmResponseMode)[keyof typeof BuyConfirmResponseMode];
+
+export const BuyConfirmResponseMode = {
+  live: "live",
+  demo: "demo",
+} as const;
+
+export type GroupMemberRole =
+  (typeof GroupMemberRole)[keyof typeof GroupMemberRole];
+
+export const GroupMemberRole = {
+  admin: "admin",
+  member: "member",
+} as const;
+
+export interface GroupMember {
+  id: number;
+  groupId: number;
+  user: User;
+  role: GroupMemberRole;
+  /** Current royalty share (out of 10000) — re-balanced weekly */
+  basisPoints: number;
+  lifetimeFeesUsd: number;
+  weeklyActivityScore: number;
+  joinedAt: string;
+}
+
+export interface BuyConfirmResponse {
+  mode: BuyConfirmResponseMode;
+  txSignature: string;
+  membership: GroupMember;
+  /** @nullable */
+  onChainBalance?: number | null;
+}
+
+export type SellConfirmResponseMode =
+  (typeof SellConfirmResponseMode)[keyof typeof SellConfirmResponseMode];
+
+export const SellConfirmResponseMode = {
+  live: "live",
+  demo: "demo",
+} as const;
+
+export interface SellConfirmResponse {
+  mode: SellConfirmResponseMode;
+  txSignature: string;
+  removed: boolean;
+}
+
+export interface BuildTipBody {
+  /** @minimum 0.000001 */
+  amountTokens: number;
+}
+
+export type BuildTipResponseMode =
+  (typeof BuildTipResponseMode)[keyof typeof BuildTipResponseMode];
+
+export const BuildTipResponseMode = {
+  live: "live",
+  demo: "demo",
+} as const;
+
+export interface BuildTipResponse {
+  mode: BuildTipResponseMode;
+  /** @nullable */
+  txBase64?: string | null;
+  /** @nullable */
+  demoSignature?: string | null;
+  amountTokens: number;
+  amountUsd: number;
+  recipient: string;
+  /** @nullable */
+  reason?: string | null;
+}
+
+export interface ConfirmTipBody {
+  /** @minLength 1 */
+  txSignature: string;
+  /** @minimum 0.000001 */
+  amountTokens: number;
+}
+
+export type ConfirmTipResponseMode =
+  (typeof ConfirmTipResponseMode)[keyof typeof ConfirmTipResponseMode];
+
+export const ConfirmTipResponseMode = {
+  live: "live",
+  demo: "demo",
+} as const;
+
+export interface Tip {
+  id: number;
+  messageId: number;
+  groupId: number;
+  fromUser: User;
+  amountTokens: number;
+  amountUsd: number;
+  /** @nullable */
+  txSignature: string | null;
+  createdAt: string;
+}
+
+export interface ConfirmTipResponse {
+  mode: ConfirmTipResponseMode;
+  tip: Tip;
+}
+
+export type ReconcileResponseMode =
+  (typeof ReconcileResponseMode)[keyof typeof ReconcileResponseMode];
+
+export const ReconcileResponseMode = {
+  demo: "demo",
+  live: "live",
+  "no-wallet": "no-wallet",
+  "no-mint": "no-mint",
+} as const;
+
+export interface ReconcileResponse {
+  isHolder: boolean;
+  /** @nullable */
+  onChainBalance?: number | null;
+  mode: ReconcileResponseMode;
 }
 
 export interface WalletChallenge {
@@ -89,26 +274,6 @@ export interface Group {
   createdAt: string;
 }
 
-export type GroupMemberRole =
-  (typeof GroupMemberRole)[keyof typeof GroupMemberRole];
-
-export const GroupMemberRole = {
-  admin: "admin",
-  member: "member",
-} as const;
-
-export interface GroupMember {
-  id: number;
-  groupId: number;
-  user: User;
-  role: GroupMemberRole;
-  /** Current royalty share (out of 10000) — re-balanced weekly */
-  basisPoints: number;
-  lifetimeFeesUsd: number;
-  weeklyActivityScore: number;
-  joinedAt: string;
-}
-
 export interface Message {
   id: number;
   groupId: number;
@@ -123,6 +288,10 @@ export type GroupDetail = Group & {
   members: GroupMember[];
   recentMessages: Message[];
   isMember: boolean;
+  /** True when the requester is not a holder and message bodies are hidden. */
+  previewLocked: boolean;
+  /** Total recent messages in the room (visible regardless of preview). */
+  messageCount: number;
 };
 
 export interface CreateGroupMemberInput {
@@ -174,18 +343,6 @@ export interface PostMessageBody {
    * @maxLength 2000
    */
   content: string;
-}
-
-export interface Tip {
-  id: number;
-  messageId: number;
-  groupId: number;
-  fromUser: User;
-  amountTokens: number;
-  amountUsd: number;
-  /** @nullable */
-  txSignature: string | null;
-  createdAt: string;
 }
 
 export interface TipMessageBody {
@@ -296,6 +453,8 @@ export const FeedItemKind = {
   tip: "tip",
   rebalance: "rebalance",
   message: "message",
+  buy: "buy",
+  sell: "sell",
 } as const;
 
 export interface FeedItem {

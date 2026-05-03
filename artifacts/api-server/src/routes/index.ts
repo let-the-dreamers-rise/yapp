@@ -6,6 +6,7 @@ import membersRouter from "./members";
 import messagesRouter from "./messages";
 import activityRouter from "./activity";
 import statsRouter from "./stats";
+import tradesRouter from "./trades";
 
 const router: IRouter = Router();
 
@@ -16,5 +17,6 @@ router.use(membersRouter);
 router.use(messagesRouter);
 router.use(activityRouter);
 router.use(statsRouter);
+router.use(tradesRouter);
 
 export default router;
