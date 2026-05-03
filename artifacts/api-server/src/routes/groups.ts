@@ -233,8 +233,13 @@ router.patch("/groups/:id", async (req, res): Promise<void> => {
   const patch: Partial<typeof groupsTable.$inferInsert> = {};
   if (parsed.data.imageUrl !== undefined) patch.imageUrl = parsed.data.imageUrl;
   if (parsed.data.description !== undefined) patch.description = parsed.data.description;
+  const [{ count } = { count: 0 }] = await db
+    .select({ count: sql<number>`count(*)::int` })
+    .from(groupMembersTable)
+    .where(eq(groupMembersTable.groupId, id));
+  const memberCount = Number(count);
   if (Object.keys(patch).length === 0) {
-    res.json(serializeGroup(group, 0));
+    res.json(serializeGroup(group, memberCount));
     return;
   }
   const [updated] = await db
@@ -246,11 +251,7 @@ router.patch("/groups/:id", async (req, res): Promise<void> => {
     res.status(500).json({ error: "Failed to update" });
     return;
   }
-  const [{ count } = { count: 0 }] = await db
-    .select({ count: sql<number>`count(*)::int` })
-    .from(groupMembersTable)
-    .where(eq(groupMembersTable.groupId, id));
-  res.json(serializeGroup(updated, Number(count)));
+  res.json(serializeGroup(updated, memberCount));
 });
 
 router.get("/groups/:id", async (req, res): Promise<void> => {
