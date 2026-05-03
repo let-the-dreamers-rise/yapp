@@ -175,7 +175,19 @@ export default function GroupRoom() {
 
   const handleEditMessage = async (messageId: number, content: string) => {
     try {
-      await editMessage.mutateAsync({ messageId, data: { content } });
+      const updated = await editMessage.mutateAsync({ messageId, data: { content } });
+      // Patch the cached message in place so the editor sees the change
+      // immediately without waiting for the WS broadcast roundtrip.
+      queryClient.setQueriesData<{ messages?: Message[] } | undefined>(
+        { queryKey: getListGroupMessagesQueryKey(groupId) },
+        (old) => {
+          if (!old?.messages) return old;
+          return {
+            ...old,
+            messages: old.messages.map((m) => (m.id === messageId ? { ...m, ...updated } : m)),
+          };
+        },
+      );
     } catch {
       toast.error("Failed to edit");
     }
@@ -185,6 +197,24 @@ export default function GroupRoom() {
     if (!confirm("Delete this message?")) return;
     try {
       await deleteMessage.mutateAsync({ messageId });
+      // Mark deleted in cache so the tombstone renders immediately for the
+      // actor; other clients receive the "message-deleted" WS event which
+      // triggers invalidateAll() in the WS handler.
+      const nowIso = new Date().toISOString();
+      queryClient.setQueriesData<{ messages?: Message[] } | undefined>(
+        { queryKey: getListGroupMessagesQueryKey(groupId) },
+        (old) => {
+          if (!old?.messages) return old;
+          return {
+            ...old,
+            messages: old.messages.map((m) =>
+              m.id === messageId
+                ? { ...m, deletedAt: nowIso, content: null, imageUrl: null, linkPreview: null }
+                : m,
+            ),
+          };
+        },
+      );
     } catch {
       toast.error("Failed to delete");
     }

@@ -4,6 +4,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { AvatarDisplay } from "@/components/avatar-display";
 import { formatUsd, formatCompactUsd, formatBps } from "@/lib/format";
+import { objectPathToUrl } from "@/lib/upload";
 import { ArrowRight, Coins, MessageSquare, TrendingUp, Pencil, Wallet, Lock } from "lucide-react";
 
 export default function Profile() {
@@ -147,7 +148,7 @@ export default function Profile() {
                   <div className="w-10 h-10 rounded-md bg-secondary border border-border/40 flex items-center justify-center font-mono text-xs overflow-hidden shrink-0">
                     {row.group.imageUrl ? (
                       <img
-                        src={row.group.imageUrl}
+                        src={objectPathToUrl(row.group.imageUrl) || row.group.imageUrl}
                         alt={row.group.ticker}
                         className="w-full h-full object-cover"
                       />
