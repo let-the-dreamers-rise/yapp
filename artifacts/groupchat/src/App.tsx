@@ -14,6 +14,7 @@ import Feed from "@/pages/feed";
 import Leaderboard from "@/pages/leaderboard";
 import MyHoldings from "@/pages/my-holdings";
 import Profile from "@/pages/profile";
+import MeProfile from "@/pages/me-profile";
 import NotFound from "@/pages/not-found";
 
 const queryClient = new QueryClient({
@@ -39,6 +40,7 @@ function Router() {
           <Route path="/feed" component={Feed} />
           <Route path="/leaderboard" component={Leaderboard} />
           <Route path="/me/holdings" component={MyHoldings} />
+          <Route path="/me/profile" component={MeProfile} />
           <Route path="/u/:handle" component={Profile} />
           <Route component={NotFound} />
         </Switch>

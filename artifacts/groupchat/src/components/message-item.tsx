@@ -189,6 +189,40 @@ export function MessageItem({
                 />
               </a>
             )}
+            {msg.linkPreview && (msg.linkPreview.title || msg.linkPreview.description || msg.linkPreview.imageUrl) && (
+              <a
+                href={msg.linkPreview.url}
+                target="_blank"
+                rel="noreferrer noopener"
+                className="mt-2 flex max-w-md gap-3 rounded border border-border/40 bg-card/40 p-2 hover:bg-card/70 transition-colors"
+              >
+                {msg.linkPreview.imageUrl && (
+                  <img
+                    src={msg.linkPreview.imageUrl}
+                    alt=""
+                    className="h-16 w-16 rounded object-cover shrink-0 bg-secondary"
+                    loading="lazy"
+                  />
+                )}
+                <div className="flex-1 min-w-0 flex flex-col justify-center">
+                  {msg.linkPreview.siteName && (
+                    <div className="text-[9px] font-mono text-muted-foreground uppercase tracking-wider truncate">
+                      {msg.linkPreview.siteName}
+                    </div>
+                  )}
+                  {msg.linkPreview.title && (
+                    <div className="text-xs font-bold text-foreground/95 line-clamp-2">
+                      {msg.linkPreview.title}
+                    </div>
+                  )}
+                  {msg.linkPreview.description && (
+                    <div className="text-[11px] text-muted-foreground line-clamp-2 mt-0.5">
+                      {msg.linkPreview.description}
+                    </div>
+                  )}
+                </div>
+              </a>
+            )}
           </>
         )}
 

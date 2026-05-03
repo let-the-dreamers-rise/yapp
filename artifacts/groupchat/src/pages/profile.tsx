@@ -1,14 +1,16 @@
 import { Link, useParams } from "wouter";
-import { useGetProfile } from "@workspace/api-client-react";
+import { useGetProfile, useGetMe } from "@workspace/api-client-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { AvatarDisplay } from "@/components/avatar-display";
 import { formatUsd, formatCompactUsd, formatBps } from "@/lib/format";
-import { ArrowRight, Coins, MessageSquare, TrendingUp } from "lucide-react";
+import { ArrowRight, Coins, MessageSquare, TrendingUp, Pencil } from "lucide-react";
 
 export default function Profile() {
   const { handle } = useParams<{ handle: string }>();
   const { data, isLoading, error } = useGetProfile(handle || "");
+  const { data: me } = useGetMe();
+  const isMe = !!me?.user && me.user.xHandle.toLowerCase() === (handle || "").toLowerCase();
 
   if (isLoading) {
     return (
@@ -51,14 +53,23 @@ export default function Profile() {
               })}
             </div>
           </div>
-          <a
-            href={`https://x.com/${user.xHandle}`}
-            target="_blank"
-            rel="noreferrer noopener"
-            className="font-mono text-xs text-primary hover:underline"
-          >
-            View on X →
-          </a>
+          <div className="flex items-center gap-2">
+            {isMe && (
+              <Link href="/me/profile">
+                <Button variant="outline" size="sm" className="font-mono text-xs">
+                  <Pencil className="h-3 w-3 mr-1" /> Edit profile
+                </Button>
+              </Link>
+            )}
+            <a
+              href={`https://x.com/${user.xHandle}`}
+              target="_blank"
+              rel="noreferrer noopener"
+              className="font-mono text-xs text-primary hover:underline"
+            >
+              View on X →
+            </a>
+          </div>
         </CardContent>
       </Card>
 

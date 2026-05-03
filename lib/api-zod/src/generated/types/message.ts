@@ -5,6 +5,7 @@
  * GROUPCHAT API — token-gated group chats where the group is the coin (built on Bags)
  * OpenAPI spec version: 0.1.0
  */
+import type { LinkPreview } from "./linkPreview";
 import type { MessagePreview } from "./messagePreview";
 import type { User } from "./user";
 
@@ -23,6 +24,7 @@ export interface Message {
   parentId: number | null;
   parent: MessagePreview | null;
   mentions: User[];
+  linkPreview: LinkPreview | null;
   /** @nullable */
   editedAt: Date | null;
   /** @nullable */

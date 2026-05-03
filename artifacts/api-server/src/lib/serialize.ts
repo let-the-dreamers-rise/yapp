@@ -73,6 +73,13 @@ export function serializeMessage(m: MessageRow, user: UserRow) {
     parentId: m.parentId ?? null,
     parent: null as null | { id: number; user: ReturnType<typeof serializeUser>; content: string | null; deletedAt: string | null },
     mentions: [] as ReturnType<typeof serializeUser>[],
+    linkPreview: null as null | {
+      url: string;
+      title: string | null;
+      description: string | null;
+      imageUrl: string | null;
+      siteName: string | null;
+    },
     editedAt: m.editedAt ? m.editedAt.toISOString() : null,
     deletedAt: m.deletedAt ? m.deletedAt.toISOString() : null,
     tipTotalUsd: m.tipTotalUsd,

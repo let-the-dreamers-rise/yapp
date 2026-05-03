@@ -283,6 +283,18 @@ export interface MessagePreview {
   deletedAt: string | null;
 }
 
+export interface LinkPreview {
+  url: string;
+  /** @nullable */
+  title: string | null;
+  /** @nullable */
+  description: string | null;
+  /** @nullable */
+  imageUrl: string | null;
+  /** @nullable */
+  siteName: string | null;
+}
+
 export interface Message {
   id: number;
   groupId: number;
@@ -298,6 +310,7 @@ export interface Message {
   parentId: number | null;
   parent: MessagePreview | null;
   mentions: User[];
+  linkPreview: LinkPreview | null;
   /** @nullable */
   editedAt: string | null;
   /** @nullable */
@@ -370,6 +383,26 @@ export interface PostMessageBody {
   imageUrl?: string | null;
   /** @nullable */
   parentId?: number | null;
+}
+
+export interface PatchGroupBody {
+  /** @nullable */
+  imageUrl?: string | null;
+  /**
+   * @minLength 1
+   * @maxLength 280
+   */
+  description?: string;
+}
+
+export interface PatchMeBody {
+  /** @nullable */
+  avatarUrl?: string | null;
+  /**
+   * @minLength 1
+   * @maxLength 64
+   */
+  displayName?: string;
 }
 
 export interface UploadUrlRequest {
@@ -584,6 +617,19 @@ export type ListGroupMessagesParams = {
    */
   limit?: number;
   before?: number;
+};
+
+export type SearchGroupMessagesParams = {
+  /**
+   * @minLength 1
+   * @maxLength 64
+   */
+  q: string;
+  /**
+   * @minimum 1
+   * @maximum 100
+   */
+  limit?: number;
 };
 
 export type GetLeaderboardParams = {

@@ -82,7 +82,9 @@ export function NotificationBell() {
           ) : (
             rows.map((n) => {
               const Icon = KIND_ICON[n.kind] || Bell;
-              const path = n.groupId ? `/groups/${n.groupId}` : "/";
+              const path = n.groupId
+                ? `/groups/${n.groupId}${n.messageId ? `?msg=${n.messageId}` : ""}`
+                : "/";
               return (
                 <button
                   key={n.id}

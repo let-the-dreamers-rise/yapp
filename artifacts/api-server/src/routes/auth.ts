@@ -2,7 +2,7 @@ import { Router, type IRouter } from "express";
 import crypto from "crypto";
 import { eq } from "drizzle-orm";
 import { db, usersTable } from "@workspace/db";
-import { LinkWalletBody } from "@workspace/api-zod";
+import { LinkWalletBody, PatchMeBody } from "@workspace/api-zod";
 import { serializeUser } from "../lib/serialize";
 import {
   buildAuthorizeUrl,
@@ -165,6 +165,41 @@ router.get("/auth/x/callback", async (req, res): Promise<void> => {
     req.log.error({ err }, "X OAuth callback failed");
     res.redirect(`${returnTo}?xAuth=token_error`);
   }
+});
+
+router.patch("/me", async (req, res): Promise<void> => {
+  const userId = req.session.userId;
+  if (!userId) {
+    res.status(401).json({ error: "Not signed in" });
+    return;
+  }
+  const parsed = PatchMeBody.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: parsed.error.message });
+    return;
+  }
+  const patch: Partial<typeof usersTable.$inferInsert> = {};
+  if (parsed.data.avatarUrl !== undefined) patch.avatarUrl = parsed.data.avatarUrl;
+  if (parsed.data.displayName !== undefined) patch.displayName = parsed.data.displayName;
+  if (Object.keys(patch).length === 0) {
+    const [u] = await db.select().from(usersTable).where(eq(usersTable.id, userId));
+    if (!u) {
+      res.status(404).json({ error: "Not found" });
+      return;
+    }
+    res.json(serializeUser(u));
+    return;
+  }
+  const [updated] = await db
+    .update(usersTable)
+    .set(patch)
+    .where(eq(usersTable.id, userId))
+    .returning();
+  if (!updated) {
+    res.status(500).json({ error: "Failed to update" });
+    return;
+  }
+  res.json(serializeUser(updated));
 });
 
 router.post("/auth/logout", async (req, res): Promise<void> => {

@@ -21,8 +21,23 @@ import { recordFeedEvent } from "../lib/feed";
 import { broadcastToGroup } from "../lib/ws";
 import { isGroupHolder } from "../lib/holder";
 import { createNotification, parseAndCreateMentions } from "../lib/notifications";
+import { extractFirstUrl, getLinkPreview } from "../lib/linkPreview";
 
 const router: IRouter = Router();
+
+const EDIT_WINDOW_MS = 15 * 60 * 1000;
+
+async function attachLinkPreviews<T extends { id: number; content: string | null }>(
+  items: T[],
+): Promise<(T & { linkPreview: Awaited<ReturnType<typeof getLinkPreview>> })[]> {
+  return Promise.all(
+    items.map(async (m) => {
+      const url = extractFirstUrl(m.content);
+      const linkPreview = url ? await getLinkPreview(url) : null;
+      return { ...m, linkPreview };
+    }),
+  );
+}
 
 async function hydrateMessages(rows: { m: typeof messagesTable.$inferSelect; u: typeof usersTable.$inferSelect }[]) {
   if (rows.length === 0) return [];
@@ -69,13 +84,18 @@ async function hydrateMessages(rows: { m: typeof messagesTable.$inferSelect; u: 
   });
 }
 
-function stripGatedFields<T extends { content: string | null; imageUrl: string | null; parent: { content: string | null } | null }>(
-  m: T,
-): T {
+function stripGatedFields<
+  T extends {
+    content: string | null;
+    imageUrl: string | null;
+    parent: { content: string | null } | null;
+  },
+>(m: T): T & { linkPreview: null } {
   return {
     ...m,
     content: null,
     imageUrl: null,
+    linkPreview: null,
     parent: m.parent ? { ...m.parent, content: null } : null,
   };
 }
@@ -110,7 +130,47 @@ router.get("/groups/:id/messages", async (req, res): Promise<void> => {
     .limit(limit);
 
   const hydrated = await hydrateMessages(rows.reverse());
-  res.json(isHolder ? hydrated : hydrated.map(stripGatedFields));
+  const withPreviews = await attachLinkPreviews(hydrated);
+  res.json(isHolder ? withPreviews : withPreviews.map(stripGatedFields));
+});
+
+router.get("/groups/:id/messages/search", async (req, res): Promise<void> => {
+  const userId = req.session.userId;
+  const idRaw = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
+  const groupId = Number(idRaw);
+  if (!Number.isFinite(groupId)) {
+    res.status(400).json({ error: "Invalid id" });
+    return;
+  }
+  const isHolder = !!userId && (await isGroupHolder(groupId, userId));
+  if (!isHolder) {
+    res.status(403).json({ error: "You must hold this group's coin to search messages" });
+    return;
+  }
+  const qRaw = req.query["q"];
+  const q = typeof qRaw === "string" ? qRaw.trim() : "";
+  if (!q) {
+    res.json([]);
+    return;
+  }
+  const limitRaw = Number(req.query["limit"] ?? 30);
+  const limit = Math.max(1, Math.min(100, Number.isFinite(limitRaw) ? limitRaw : 30));
+  const like = `%${q.replace(/[%_]/g, (c) => `\\${c}`)}%`;
+  const rows = await db
+    .select({ m: messagesTable, u: usersTable })
+    .from(messagesTable)
+    .innerJoin(usersTable, eq(messagesTable.userId, usersTable.id))
+    .where(
+      and(
+        eq(messagesTable.groupId, groupId),
+        sql`${messagesTable.deletedAt} is null`,
+        sql`${messagesTable.content} ilike ${like}`,
+      ),
+    )
+    .orderBy(desc(messagesTable.createdAt))
+    .limit(limit);
+  const hydrated = await hydrateMessages(rows.reverse());
+  res.json(await attachLinkPreviews(hydrated));
 });
 
 router.post("/groups/:id/messages", async (req, res): Promise<void> => {
@@ -213,8 +273,9 @@ router.post("/groups/:id/messages", async (req, res): Promise<void> => {
   }
 
   const [hydrated] = await hydrateMessages([{ m: msg, u: user }]);
-  broadcastToGroup(groupId, { type: "message", message: hydrated });
-  res.status(201).json(hydrated);
+  const [withPreview] = await attachLinkPreviews([hydrated!]);
+  broadcastToGroup(groupId, { type: "message", message: withPreview });
+  res.status(201).json(withPreview);
 });
 
 router.patch("/messages/:messageId", async (req, res): Promise<void> => {
@@ -247,6 +308,10 @@ router.patch("/messages/:messageId", async (req, res): Promise<void> => {
     res.status(400).json({ error: "Cannot edit a deleted message" });
     return;
   }
+  if (Date.now() - msg.createdAt.getTime() > EDIT_WINDOW_MS) {
+    res.status(403).json({ error: "Edit window expired (15 minutes)" });
+    return;
+  }
   const [updated] = await db
     .update(messagesTable)
     .set({
@@ -266,8 +331,9 @@ router.patch("/messages/:messageId", async (req, res): Promise<void> => {
     return;
   }
   const [hydrated] = await hydrateMessages([{ m: updated, u: user }]);
-  broadcastToGroup(updated.groupId, { type: "message", message: hydrated });
-  res.json(hydrated);
+  const [withPreview] = await attachLinkPreviews([hydrated!]);
+  broadcastToGroup(updated.groupId, { type: "message", message: withPreview });
+  res.json(withPreview);
 });
 
 router.delete("/messages/:messageId", async (req, res): Promise<void> => {

@@ -9,7 +9,7 @@ import {
   type GroupRow,
   type UserRow,
 } from "@workspace/db";
-import { CreateGroupBody, ListGroupsQueryParams } from "@workspace/api-zod";
+import { CreateGroupBody, ListGroupsQueryParams, PatchGroupBody } from "@workspace/api-zod";
 import { serializeGroup, serializeMember, serializeMessage, serializeUser } from "../lib/serialize";
 import { launchGroupCoin, BAGS_CONFIG } from "../lib/bags";
 import { computeWeeklyScores, startOfWeek } from "../lib/activity";
@@ -192,6 +192,65 @@ router.post("/groups", async (req, res): Promise<void> => {
   });
 
   res.status(201).json(serializeGroup(group, memberUsers.length));
+});
+
+router.patch("/groups/:id", async (req, res): Promise<void> => {
+  const userId = req.session.userId;
+  if (!userId) {
+    res.status(401).json({ error: "Not signed in" });
+    return;
+  }
+  const idRaw = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
+  const id = Number(idRaw);
+  if (!Number.isFinite(id)) {
+    res.status(400).json({ error: "Invalid id" });
+    return;
+  }
+  const parsed = PatchGroupBody.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: parsed.error.message });
+    return;
+  }
+  const [group] = await db.select().from(groupsTable).where(eq(groupsTable.id, id));
+  if (!group) {
+    res.status(404).json({ error: "Not found" });
+    return;
+  }
+  const [admin] = await db
+    .select()
+    .from(groupMembersTable)
+    .where(
+      and(
+        eq(groupMembersTable.groupId, id),
+        eq(groupMembersTable.userId, userId),
+        eq(groupMembersTable.role, "admin"),
+      ),
+    );
+  if (!admin && group.createdById !== userId) {
+    res.status(403).json({ error: "Only group admins can edit" });
+    return;
+  }
+  const patch: Partial<typeof groupsTable.$inferInsert> = {};
+  if (parsed.data.imageUrl !== undefined) patch.imageUrl = parsed.data.imageUrl;
+  if (parsed.data.description !== undefined) patch.description = parsed.data.description;
+  if (Object.keys(patch).length === 0) {
+    res.json(serializeGroup(group, 0));
+    return;
+  }
+  const [updated] = await db
+    .update(groupsTable)
+    .set(patch)
+    .where(eq(groupsTable.id, id))
+    .returning();
+  if (!updated) {
+    res.status(500).json({ error: "Failed to update" });
+    return;
+  }
+  const [{ count } = { count: 0 }] = await db
+    .select({ count: sql<number>`count(*)::int` })
+    .from(groupMembersTable)
+    .where(eq(groupMembersTable.groupId, id));
+  res.json(serializeGroup(updated, Number(count)));
 });
 
 router.get("/groups/:id", async (req, res): Promise<void> => {

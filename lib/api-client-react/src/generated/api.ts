@@ -48,11 +48,14 @@ import type {
   Message,
   MyHoldings,
   NotificationList,
+  PatchGroupBody,
+  PatchMeBody,
   PostMessageBody,
   Profile,
   ReactBody,
   RebalanceResult,
   ReconcileResponse,
+  SearchGroupMessagesParams,
   SearchParams,
   SearchResults,
   SellConfirmResponse,
@@ -210,6 +213,92 @@ export function useGetMe<
 
   return { ...query, queryKey: queryOptions.queryKey };
 }
+
+/**
+ * @summary Update the signed-in user's avatar or display name
+ */
+export const getPatchMeUrl = () => {
+  return `/api/me`;
+};
+
+export const patchMe = async (
+  patchMeBody: PatchMeBody,
+  options?: RequestInit,
+): Promise<User> => {
+  return customFetch<User>(getPatchMeUrl(), {
+    ...options,
+    method: "PATCH",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(patchMeBody),
+  });
+};
+
+export const getPatchMeMutationOptions = <
+  TError = ErrorType<ErrorResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof patchMe>>,
+    TError,
+    { data: BodyType<PatchMeBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof patchMe>>,
+  TError,
+  { data: BodyType<PatchMeBody> },
+  TContext
+> => {
+  const mutationKey = ["patchMe"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof patchMe>>,
+    { data: BodyType<PatchMeBody> }
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return patchMe(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type PatchMeMutationResult = NonNullable<
+  Awaited<ReturnType<typeof patchMe>>
+>;
+export type PatchMeMutationBody = BodyType<PatchMeBody>;
+export type PatchMeMutationError = ErrorType<ErrorResponse>;
+
+/**
+ * @summary Update the signed-in user's avatar or display name
+ */
+export const usePatchMe = <
+  TError = ErrorType<ErrorResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof patchMe>>,
+    TError,
+    { data: BodyType<PatchMeBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof patchMe>>,
+  TError,
+  { data: BodyType<PatchMeBody> },
+  TContext
+> => {
+  return useMutation(getPatchMeMutationOptions(options));
+};
 
 /**
  * @summary Issue a one-time nonce the user must sign with their Solana wallet
@@ -802,6 +891,93 @@ export function useGetGroup<
   return { ...query, queryKey: queryOptions.queryKey };
 }
 
+/**
+ * @summary Update a group's image or description (admin only)
+ */
+export const getPatchGroupUrl = (id: number) => {
+  return `/api/groups/${id}`;
+};
+
+export const patchGroup = async (
+  id: number,
+  patchGroupBody: PatchGroupBody,
+  options?: RequestInit,
+): Promise<Group> => {
+  return customFetch<Group>(getPatchGroupUrl(id), {
+    ...options,
+    method: "PATCH",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(patchGroupBody),
+  });
+};
+
+export const getPatchGroupMutationOptions = <
+  TError = ErrorType<ErrorResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof patchGroup>>,
+    TError,
+    { id: number; data: BodyType<PatchGroupBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof patchGroup>>,
+  TError,
+  { id: number; data: BodyType<PatchGroupBody> },
+  TContext
+> => {
+  const mutationKey = ["patchGroup"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof patchGroup>>,
+    { id: number; data: BodyType<PatchGroupBody> }
+  > = (props) => {
+    const { id, data } = props ?? {};
+
+    return patchGroup(id, data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type PatchGroupMutationResult = NonNullable<
+  Awaited<ReturnType<typeof patchGroup>>
+>;
+export type PatchGroupMutationBody = BodyType<PatchGroupBody>;
+export type PatchGroupMutationError = ErrorType<ErrorResponse>;
+
+/**
+ * @summary Update a group's image or description (admin only)
+ */
+export const usePatchGroup = <
+  TError = ErrorType<ErrorResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof patchGroup>>,
+    TError,
+    { id: number; data: BodyType<PatchGroupBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof patchGroup>>,
+  TError,
+  { id: number; data: BodyType<PatchGroupBody> },
+  TContext
+> => {
+  return useMutation(getPatchGroupMutationOptions(options));
+};
+
 export const getListGroupMembersUrl = (id: number) => {
   return `/api/groups/${id}/members`;
 };
@@ -1149,6 +1325,119 @@ export const usePostMessage = <
 > => {
   return useMutation(getPostMessageMutationOptions(options));
 };
+
+/**
+ * @summary Search messages within a single group (holders only)
+ */
+export const getSearchGroupMessagesUrl = (
+  id: number,
+  params: SearchGroupMessagesParams,
+) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : value.toString());
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/api/groups/${id}/messages/search?${stringifiedParams}`
+    : `/api/groups/${id}/messages/search`;
+};
+
+export const searchGroupMessages = async (
+  id: number,
+  params: SearchGroupMessagesParams,
+  options?: RequestInit,
+): Promise<Message[]> => {
+  return customFetch<Message[]>(getSearchGroupMessagesUrl(id, params), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getSearchGroupMessagesQueryKey = (
+  id: number,
+  params?: SearchGroupMessagesParams,
+) => {
+  return [
+    `/api/groups/${id}/messages/search`,
+    ...(params ? [params] : []),
+  ] as const;
+};
+
+export const getSearchGroupMessagesQueryOptions = <
+  TData = Awaited<ReturnType<typeof searchGroupMessages>>,
+  TError = ErrorType<ErrorResponse>,
+>(
+  id: number,
+  params: SearchGroupMessagesParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof searchGroupMessages>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getSearchGroupMessagesQueryKey(id, params);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof searchGroupMessages>>
+  > = ({ signal }) =>
+    searchGroupMessages(id, params, { signal, ...requestOptions });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: !!id,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof searchGroupMessages>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type SearchGroupMessagesQueryResult = NonNullable<
+  Awaited<ReturnType<typeof searchGroupMessages>>
+>;
+export type SearchGroupMessagesQueryError = ErrorType<ErrorResponse>;
+
+/**
+ * @summary Search messages within a single group (holders only)
+ */
+
+export function useSearchGroupMessages<
+  TData = Awaited<ReturnType<typeof searchGroupMessages>>,
+  TError = ErrorType<ErrorResponse>,
+>(
+  id: number,
+  params: SearchGroupMessagesParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof searchGroupMessages>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getSearchGroupMessagesQueryOptions(id, params, options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
 
 /**
  * @summary Tip a message in the group's coin (gold-plated message)

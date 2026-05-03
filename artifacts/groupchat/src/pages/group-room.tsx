@@ -11,6 +11,9 @@ import {
   useBuildBuy, useConfirmBuy,
   useBuildTip, useConfirmTip,
   useReconcileMembership,
+  usePatchGroup,
+  useSearchGroupMessages,
+  getSearchGroupMessagesQueryKey,
 } from "@workspace/api-client-react";
 import type { Message } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
@@ -19,7 +22,10 @@ import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
 import { formatUsd, formatCompactUsd, formatBps } from "@/lib/format";
-import { Send, Coins, TrendingUp, ArrowRight, AlertCircle, Activity, Users, Plus, ShieldCheck, Info, Lock, Eye, Image as ImageIcon, X, Reply, Loader2 } from "lucide-react";
+import { Send, Coins, TrendingUp, ArrowRight, AlertCircle, Activity, Users, Plus, ShieldCheck, Info, Lock, Eye, Image as ImageIcon, X, Reply, Loader2, Search, Pencil } from "lucide-react";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
+import { Textarea } from "@/components/ui/textarea";
+import { ImageUploader } from "@/components/image-uploader";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
@@ -51,6 +57,7 @@ export default function GroupRoom() {
   const buildTip = useBuildTip();
   const confirmTip = useConfirmTip();
   const reconcile = useReconcileMembership();
+  const patchGroup = usePatchGroup();
 
   const [messageContent, setMessageContent] = useState("");
   const [replyTo, setReplyTo] = useState<Message | null>(null);
@@ -59,6 +66,23 @@ export default function GroupRoom() {
   const [buyOpen, setBuyOpen] = useState(false);
   const [holdersOpen, setHoldersOpen] = useState(false);
   const [activityOpen, setActivityOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [searchInput, setSearchInput] = useState("");
+  const [searchQuery, setSearchQuery] = useState("");
+  const [editGroupOpen, setEditGroupOpen] = useState(false);
+  const [editImageUrl, setEditImageUrl] = useState<string | null>(null);
+  const [editDescription, setEditDescription] = useState("");
+
+  const searchResults = useSearchGroupMessages(
+    groupId,
+    { q: searchQuery, limit: 30 },
+    {
+      query: {
+        queryKey: getSearchGroupMessagesQueryKey(groupId, { q: searchQuery, limit: 30 }),
+        enabled: searchOpen && searchQuery.length >= 2,
+      },
+    },
+  );
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -79,6 +103,36 @@ export default function GroupRoom() {
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages]);
+
+  useEffect(() => {
+    if (!messages || messages.length === 0) return;
+    const params = new URLSearchParams(window.location.search);
+    const msgId = params.get("msg");
+    if (!msgId) return;
+    const t = window.setTimeout(() => {
+      const el = document.getElementById(`msg-${msgId}`);
+      if (el) {
+        el.scrollIntoView({ behavior: "smooth", block: "center" });
+        el.classList.add("ring-2", "ring-primary/60", "rounded-md");
+        window.setTimeout(() => {
+          el.classList.remove("ring-2", "ring-primary/60", "rounded-md");
+        }, 2400);
+      }
+    }, 200);
+    return () => window.clearTimeout(t);
+  }, [messages]);
+
+  useEffect(() => {
+    if (group && editGroupOpen) {
+      setEditImageUrl(group.imageUrl ?? null);
+      setEditDescription(group.description || "");
+    }
+  }, [editGroupOpen, group?.id]);
+
+  useEffect(() => {
+    const id = window.setTimeout(() => setSearchQuery(searchInput.trim()), 300);
+    return () => window.clearTimeout(id);
+  }, [searchInput]);
 
   useEffect(() => {
     if (!groupId) return;
@@ -290,8 +344,16 @@ export default function GroupRoom() {
           MARKETS
         </Link>
         <span className="text-muted-foreground">/</span>
-        <div className="w-9 h-9 rounded-md bg-secondary flex items-center justify-center font-mono font-bold text-sm border border-primary/20">
-          {group.ticker.slice(0, 2)}
+        <div className="w-9 h-9 rounded-md bg-secondary flex items-center justify-center font-mono font-bold text-sm border border-primary/20 overflow-hidden shrink-0">
+          {group.imageUrl ? (
+            <img
+              src={objectPathToUrl(group.imageUrl) || group.imageUrl}
+              alt=""
+              className="w-full h-full object-cover"
+            />
+          ) : (
+            group.ticker.slice(0, 2)
+          )}
         </div>
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-2">
@@ -383,6 +445,30 @@ export default function GroupRoom() {
             </SheetContent>
           </Sheet>
         </div>
+        {isMember && (
+          <Button
+            onClick={() => { setSearchOpen(true); setSearchInput(""); setSearchQuery(""); }}
+            size="sm"
+            variant="outline"
+            className="font-mono text-[10px] shrink-0"
+            title="Search messages"
+          >
+            <Search className="h-3 w-3 md:mr-1" />
+            <span className="hidden md:inline">SEARCH</span>
+          </Button>
+        )}
+        {me?.user && (group.createdById === me.user.id || members?.some((mm) => mm.user.id === me.user!.id && mm.role === "admin")) && (
+          <Button
+            onClick={() => setEditGroupOpen(true)}
+            size="sm"
+            variant="outline"
+            className="font-mono text-[10px] shrink-0"
+            title="Edit group image and description"
+          >
+            <Pencil className="h-3 w-3 md:mr-1" />
+            <span className="hidden md:inline">EDIT</span>
+          </Button>
+        )}
         {!isMember && me?.user && (
           <Button
             onClick={() => setBuyOpen(true)}
@@ -704,6 +790,127 @@ export default function GroupRoom() {
         txSignature={tx.txSignature}
         errorMessage={tx.errorMessage}
       />
+
+      <Dialog open={searchOpen} onOpenChange={setSearchOpen}>
+        <DialogContent className="max-w-xl bg-card border-border/60">
+          <DialogHeader>
+            <DialogTitle className="font-mono text-sm tracking-wider flex items-center gap-2">
+              <Search className="h-3 w-3" /> SEARCH ${group.ticker} MESSAGES
+            </DialogTitle>
+          </DialogHeader>
+          <Input
+            value={searchInput}
+            onChange={(e) => setSearchInput(e.target.value)}
+            placeholder="Type at least 2 characters..."
+            autoFocus
+            maxLength={64}
+            className="font-mono"
+          />
+          <div className="max-h-80 overflow-y-auto space-y-2 mt-2">
+            {searchQuery.length < 2 ? (
+              <div className="text-center text-xs font-mono text-muted-foreground py-8">
+                Search messages by content.
+              </div>
+            ) : searchResults.isLoading ? (
+              <div className="text-center text-xs font-mono text-muted-foreground py-8">
+                Searching...
+              </div>
+            ) : !searchResults.data || searchResults.data.length === 0 ? (
+              <div className="text-center text-xs font-mono text-muted-foreground py-8">
+                No matches.
+              </div>
+            ) : (
+              searchResults.data.map((m) => (
+                <button
+                  key={m.id}
+                  type="button"
+                  onClick={() => {
+                    setSearchOpen(false);
+                    setTimeout(() => {
+                      const el = document.getElementById(`msg-${m.id}`);
+                      if (el) {
+                        el.scrollIntoView({ behavior: "smooth", block: "center" });
+                        el.classList.add("ring-2", "ring-primary/60", "rounded-md");
+                        setTimeout(() => {
+                          el.classList.remove("ring-2", "ring-primary/60", "rounded-md");
+                        }, 2400);
+                      } else {
+                        toast.message("Older message — scroll loaded history to find it.");
+                      }
+                    }, 150);
+                  }}
+                  className="w-full text-left p-2 rounded border border-border/40 bg-background/50 hover:bg-secondary/40 transition-colors"
+                >
+                  <div className="flex items-baseline gap-2 mb-0.5">
+                    <span className="font-mono text-xs font-bold text-glow-accent">@{m.user.xHandle}</span>
+                    <span className="text-[10px] text-muted-foreground font-mono">
+                      {new Date(m.createdAt).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}
+                    </span>
+                  </div>
+                  <div className="text-xs text-foreground/90 line-clamp-2">{m.content || "[image]"}</div>
+                </button>
+              ))
+            )}
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={editGroupOpen} onOpenChange={setEditGroupOpen}>
+        <DialogContent className="max-w-md bg-card border-border/60">
+          <DialogHeader>
+            <DialogTitle className="font-mono text-sm tracking-wider flex items-center gap-2">
+              <Pencil className="h-3 w-3" /> EDIT ${group.ticker}
+            </DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4">
+            <div>
+              <div className="text-[10px] font-mono text-muted-foreground tracking-wider mb-2">GROUP IMAGE</div>
+              <ImageUploader value={editImageUrl} onChange={setEditImageUrl} label="Upload group image" />
+            </div>
+            <div>
+              <label className="text-[10px] font-mono text-muted-foreground tracking-wider mb-2 block">DESCRIPTION</label>
+              <Textarea
+                value={editDescription}
+                onChange={(e) => setEditDescription(e.target.value)}
+                maxLength={280}
+                rows={3}
+                className="font-mono text-xs"
+                placeholder="Tell holders what this group is about..."
+              />
+              <div className="text-[10px] font-mono text-muted-foreground mt-1 text-right">
+                {editDescription.length}/280
+              </div>
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="ghost" onClick={() => setEditGroupOpen(false)} className="font-mono">
+              Cancel
+            </Button>
+            <Button
+              disabled={patchGroup.isPending || !editDescription.trim()}
+              onClick={async () => {
+                try {
+                  await patchGroup.mutateAsync({
+                    id: groupId,
+                    data: {
+                      imageUrl: editImageUrl,
+                      description: editDescription.trim(),
+                    },
+                  });
+                  queryClient.invalidateQueries({ queryKey: getGetGroupQueryKey(groupId) });
+                  setEditGroupOpen(false);
+                  toast.success("Group updated");
+                } catch {
+                  toast.error("Failed to update group");
+                }
+              }}
+              className="font-mono bg-primary text-primary-foreground hover:bg-primary/90"
+            >
+              {patchGroup.isPending ? "Saving..." : "Save changes"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

@@ -48,6 +48,29 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/MeResponse"
+    patch:
+      operationId: patchMe
+      tags: [auth]
+      summary: Update the signed-in user's avatar or display name
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PatchMeBody"
+      responses:
+        "200":
+          description: Updated user
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+        "401":
+          description: Not signed in
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
 
   /auth/wallet/challenge:
     post:
@@ -211,6 +234,40 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+    patch:
+      operationId: patchGroup
+      tags: [groups]
+      summary: Update a group's image or description (admin only)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PatchGroupBody"
+      responses:
+        "200":
+          description: Updated group
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Group"
+        "401":
+          description: Not signed in
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Not an admin
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
 
   /groups/{id}/members:
     get:
@@ -329,6 +386,39 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Not a token holder
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /groups/{id}/messages/search:
+    get:
+      operationId: searchGroupMessages
+      tags: [messages]
+      summary: Search messages within a single group (holders only)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+        - name: q
+          in: query
+          required: true
+          schema: { type: string, minLength: 1, maxLength: 64 }
+        - name: limit
+          in: query
+          schema: { type: integer, default: 30, minimum: 1, maximum: 100 }
+      responses:
+        "200":
+          description: Matching messages (newest last)
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Message"
         "403":
           description: Not a token holder
           content:
@@ -1261,6 +1351,10 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/User"
+        linkPreview:
+          oneOf:
+            - $ref: "#/components/schemas/LinkPreview"
+            - type: "null"
         editedAt:
           type: ["string", "null"]
           format: date-time
@@ -1283,6 +1377,7 @@ components:
         - parentId
         - parent
         - mentions
+        - linkPreview
         - editedAt
         - deletedAt
         - tipTotalUsd
@@ -1314,6 +1409,36 @@ components:
         parentId:
           type: ["integer", "null"]
       required: [content]
+
+    LinkPreview:
+      type: object
+      properties:
+        url: { type: string }
+        title: { type: ["string", "null"] }
+        description: { type: ["string", "null"] }
+        imageUrl: { type: ["string", "null"] }
+        siteName: { type: ["string", "null"] }
+      required: [url, title, description, imageUrl, siteName]
+
+    PatchGroupBody:
+      type: object
+      properties:
+        imageUrl:
+          type: ["string", "null"]
+        description:
+          type: string
+          minLength: 1
+          maxLength: 280
+
+    PatchMeBody:
+      type: object
+      properties:
+        avatarUrl:
+          type: ["string", "null"]
+        displayName:
+          type: string
+          minLength: 1
+          maxLength: 64
 
     UploadUrlRequest:
       type: object

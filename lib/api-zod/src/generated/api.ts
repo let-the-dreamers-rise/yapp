@@ -38,6 +38,26 @@ export const GetMeResponse = zod.object({
 });
 
 /**
+ * @summary Update the signed-in user's avatar or display name
+ */
+export const patchMeBodyDisplayNameMax = 64;
+
+export const PatchMeBody = zod.object({
+  avatarUrl: zod.string().nullish(),
+  displayName: zod.string().min(1).max(patchMeBodyDisplayNameMax).optional(),
+});
+
+export const PatchMeResponse = zod.object({
+  id: zod.number(),
+  xHandle: zod.string(),
+  displayName: zod.string(),
+  avatarUrl: zod.string().nullable(),
+  walletAddress: zod.string().nullable(),
+  walletLinkedAt: zod.coerce.date().nullable(),
+  createdAt: zod.coerce.date(),
+});
+
+/**
  * @summary Issue a one-time nonce the user must sign with their Solana wallet
  */
 export const WalletChallengeResponse = zod.object({
@@ -294,6 +314,16 @@ export const GetGroupResponse = zod
               createdAt: zod.coerce.date(),
             }),
           ),
+          linkPreview: zod.union([
+            zod.object({
+              url: zod.string(),
+              title: zod.string().nullable(),
+              description: zod.string().nullable(),
+              imageUrl: zod.string().nullable(),
+              siteName: zod.string().nullable(),
+            }),
+            zod.null(),
+          ]),
           editedAt: zod.coerce.date().nullable(),
           deletedAt: zod.coerce.date().nullable(),
           tipTotalUsd: zod.number(),
@@ -314,6 +344,48 @@ export const GetGroupResponse = zod
         ),
     }),
   );
+
+/**
+ * @summary Update a group's image or description (admin only)
+ */
+export const PatchGroupParams = zod.object({
+  id: zod.coerce.number(),
+});
+
+export const patchGroupBodyDescriptionMax = 280;
+
+export const PatchGroupBody = zod.object({
+  imageUrl: zod.string().nullish(),
+  description: zod.string().min(1).max(patchGroupBodyDescriptionMax).optional(),
+});
+
+export const PatchGroupResponse = zod.object({
+  id: zod.number(),
+  name: zod.string(),
+  ticker: zod.string(),
+  description: zod.string(),
+  imageUrl: zod.string().nullable(),
+  tokenMint: zod.string().nullable(),
+  status: zod.enum(["draft", "launching", "live"]),
+  memberCount: zod.number(),
+  holderCount: zod.number(),
+  priceUsd: zod.number(),
+  priceChange24h: zod
+    .number()
+    .describe("24h % change derived from volume \/ market cap"),
+  marketCapUsd: zod.number(),
+  volume24hUsd: zod.number(),
+  lifetimeFeesUsd: zod.number(),
+  messageCount24h: zod
+    .number()
+    .optional()
+    .describe(
+      "Optional 24h message count, populated by list\/discovery endpoints",
+    ),
+  lastRebalanceAt: zod.coerce.date().nullable(),
+  createdById: zod.number(),
+  createdAt: zod.coerce.date(),
+});
 
 export const ListGroupMembersParams = zod.object({
   id: zod.coerce.number(),
@@ -433,6 +505,16 @@ export const ListGroupMessagesResponseItem = zod.object({
       createdAt: zod.coerce.date(),
     }),
   ),
+  linkPreview: zod.union([
+    zod.object({
+      url: zod.string(),
+      title: zod.string().nullable(),
+      description: zod.string().nullable(),
+      imageUrl: zod.string().nullable(),
+      siteName: zod.string().nullable(),
+    }),
+    zod.null(),
+  ]),
   editedAt: zod.coerce.date().nullable(),
   deletedAt: zod.coerce.date().nullable(),
   tipTotalUsd: zod.number(),
@@ -454,6 +536,95 @@ export const PostMessageBody = zod.object({
   imageUrl: zod.string().nullish(),
   parentId: zod.number().nullish(),
 });
+
+/**
+ * @summary Search messages within a single group (holders only)
+ */
+export const SearchGroupMessagesParams = zod.object({
+  id: zod.coerce.number(),
+});
+
+export const searchGroupMessagesQueryQMax = 64;
+
+export const searchGroupMessagesQueryLimitDefault = 30;
+export const searchGroupMessagesQueryLimitMax = 100;
+
+export const SearchGroupMessagesQueryParams = zod.object({
+  q: zod.coerce.string().min(1).max(searchGroupMessagesQueryQMax),
+  limit: zod.coerce
+    .number()
+    .min(1)
+    .max(searchGroupMessagesQueryLimitMax)
+    .default(searchGroupMessagesQueryLimitDefault),
+});
+
+export const SearchGroupMessagesResponseItem = zod.object({
+  id: zod.number(),
+  groupId: zod.number(),
+  user: zod.object({
+    id: zod.number(),
+    xHandle: zod.string(),
+    displayName: zod.string(),
+    avatarUrl: zod.string().nullable(),
+    walletAddress: zod.string().nullable(),
+    walletLinkedAt: zod.coerce.date().nullable(),
+    createdAt: zod.coerce.date(),
+  }),
+  content: zod
+    .string()
+    .nullable()
+    .describe(
+      "Null when the requester is not a holder of this group's coin or message is deleted.",
+    ),
+  imageUrl: zod.string().nullable(),
+  parentId: zod.number().nullable(),
+  parent: zod.union([
+    zod.object({
+      id: zod.number(),
+      user: zod.object({
+        id: zod.number(),
+        xHandle: zod.string(),
+        displayName: zod.string(),
+        avatarUrl: zod.string().nullable(),
+        walletAddress: zod.string().nullable(),
+        walletLinkedAt: zod.coerce.date().nullable(),
+        createdAt: zod.coerce.date(),
+      }),
+      content: zod.string().nullable(),
+      deletedAt: zod.coerce.date().nullable(),
+    }),
+    zod.null(),
+  ]),
+  mentions: zod.array(
+    zod.object({
+      id: zod.number(),
+      xHandle: zod.string(),
+      displayName: zod.string(),
+      avatarUrl: zod.string().nullable(),
+      walletAddress: zod.string().nullable(),
+      walletLinkedAt: zod.coerce.date().nullable(),
+      createdAt: zod.coerce.date(),
+    }),
+  ),
+  linkPreview: zod.union([
+    zod.object({
+      url: zod.string(),
+      title: zod.string().nullable(),
+      description: zod.string().nullable(),
+      imageUrl: zod.string().nullable(),
+      siteName: zod.string().nullable(),
+    }),
+    zod.null(),
+  ]),
+  editedAt: zod.coerce.date().nullable(),
+  deletedAt: zod.coerce.date().nullable(),
+  tipTotalUsd: zod.number(),
+  reactionCount: zod.number(),
+  createdAt: zod.coerce.date(),
+});
+export const SearchGroupMessagesResponse = zod.array(
+  SearchGroupMessagesResponseItem,
+);
 
 /**
  * @summary Tip a message in the group's coin (gold-plated message)
@@ -547,6 +718,16 @@ export const ReactToMessageResponse = zod.object({
       createdAt: zod.coerce.date(),
     }),
   ),
+  linkPreview: zod.union([
+    zod.object({
+      url: zod.string(),
+      title: zod.string().nullable(),
+      description: zod.string().nullable(),
+      imageUrl: zod.string().nullable(),
+      siteName: zod.string().nullable(),
+    }),
+    zod.null(),
+  ]),
   editedAt: zod.coerce.date().nullable(),
   deletedAt: zod.coerce.date().nullable(),
   tipTotalUsd: zod.number(),
@@ -1238,6 +1419,16 @@ export const EditMessageResponse = zod.object({
       createdAt: zod.coerce.date(),
     }),
   ),
+  linkPreview: zod.union([
+    zod.object({
+      url: zod.string(),
+      title: zod.string().nullable(),
+      description: zod.string().nullable(),
+      imageUrl: zod.string().nullable(),
+      siteName: zod.string().nullable(),
+    }),
+    zod.null(),
+  ]),
   editedAt: zod.coerce.date().nullable(),
   deletedAt: zod.coerce.date().nullable(),
   tipTotalUsd: zod.number(),

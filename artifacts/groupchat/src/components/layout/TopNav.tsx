@@ -89,6 +89,9 @@ export function TopNav() {
                   <DropdownMenuItem onClick={() => setLocation(`/u/${me.user!.xHandle}`)}>
                     My profile
                   </DropdownMenuItem>
+                  <DropdownMenuItem onClick={() => setLocation("/me/profile")}>
+                    Edit profile
+                  </DropdownMenuItem>
                   <DropdownMenuItem onClick={() => setLocation("/me/holdings")}>
                     <Wallet className="h-3 w-3 mr-2" /> My holdings
                   </DropdownMenuItem>
