@@ -8,6 +8,7 @@ import {
   useGetGroupActivity,
   getGetGroupActivityQueryKey,
 } from "@workspace/api-client-react";
+import type { ActivitySnapshot } from "@workspace/api-client-react";
 import { formatUsd, formatCompactUsd, formatNumber, formatBps } from "@/lib/format";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -27,14 +28,7 @@ import { GroupCard } from "@/components/group-card";
 
 const PALETTE = ["bg-primary", "bg-accent", "bg-blue-400", "bg-yellow-400", "bg-pink-400"];
 
-function LiveRebalanceCard({ groupId }: { groupId: number | null }) {
-  const { data: activity } = useGetGroupActivity(groupId ?? 0, {
-    query: {
-      queryKey: getGetGroupActivityQueryKey(groupId ?? 0),
-      enabled: !!groupId,
-      refetchInterval: 5000,
-    },
-  });
+function LiveRebalanceCard({ activity }: { activity: ActivitySnapshot | undefined }) {
   const rows = (activity?.rows ?? [])
     .slice()
     .sort((a, b) => b.projectedBasisPoints - a.projectedBasisPoints)
@@ -131,8 +125,26 @@ export default function Home() {
   const { data: leaderboard } = useGetLeaderboard({ limit: 5 });
   const { data: mineGroups } = useListGroups({ filter: "mine" });
   const heldIds = new Set((mineGroups ?? []).map((g) => g.id));
-  const liveGroupId = trendingGroups?.[0]?.id ?? null;
-  const liveTicker = trendingGroups?.[0]?.ticker;
+  const liveGroup = trendingGroups?.[0];
+  const liveGroupId = liveGroup?.id ?? null;
+  const liveTicker = liveGroup?.ticker;
+  const { data: liveActivity } = useGetGroupActivity(liveGroupId ?? 0, {
+    query: {
+      queryKey: getGetGroupActivityQueryKey(liveGroupId ?? 0),
+      enabled: !!liveGroupId,
+      refetchInterval: 5000,
+    },
+  });
+
+  // Build "How It Works" step 02 from real numbers in the live group.
+  const topActor = (liveActivity?.rows ?? [])
+    .slice()
+    .sort((a, b) => b.score - a.score)[0];
+  const topTotal = (liveActivity?.rows ?? []).reduce((s, r) => s + r.score, 0);
+  const step02LiveBody =
+    topActor && topTotal > 0 && liveTicker
+      ? `Live from $${liveTicker}: @${topActor.user.xHandle} sent ${topActor.messages} msgs, drew ${topActor.reactionsReceived} distinct reactors, received $${topActor.tipsReceivedUsd.toFixed(2)} in tips. Score = ${topActor.score.toFixed(1)} of ${topTotal.toFixed(1)} group total → projected ${topActor.projectedBasisPoints} bps next rebalance (${topActor.delta >= 0 ? "+" : ""}${topActor.delta} from current).`
+      : "Send 10 msgs in a week → √10 × 5 = 16 score. 5 distinct reactors → +5. $20 tips received → +40. With 0.7 weight on activity and 0.3 on carry, your new royalty share lands ~285 bps next Sunday.";
 
   return (
     <div className="flex flex-col gap-16 pb-24">
@@ -246,7 +258,7 @@ export default function Home() {
             </div>
           </div>
 
-          <LiveRebalanceCard groupId={liveGroupId} />
+          <LiveRebalanceCard activity={liveActivity} />
         </div>
         {liveTicker && (
           <p className="text-xs font-mono text-muted-foreground text-right mt-2">
@@ -268,7 +280,7 @@ export default function Home() {
             {
               n: "02",
               title: "Send a message → score → bps",
-              body: "10 msgs/wk → √10×5 = 16 score. 5 distinct reactors → +5. $20 tips → +40. Total 61. If group total is 200, you get 0.7×(61/200) + 0.3×carry of the 9,500 member budget = ~285 new bps next rebalance.",
+              body: step02LiveBody,
             },
             {
               n: "03",

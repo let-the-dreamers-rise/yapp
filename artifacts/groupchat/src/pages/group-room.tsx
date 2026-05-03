@@ -13,7 +13,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { formatUsd, formatCompactUsd, formatBps } from "@/lib/format";
-import { Send, Zap, Coins, TrendingUp, ArrowRight, AlertCircle, Activity, Users, Plus, ShieldCheck } from "lucide-react";
+import { Send, Zap, Coins, TrendingUp, ArrowRight, AlertCircle, Activity, Users, Plus, ShieldCheck, Info } from "lucide-react";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 
@@ -312,12 +313,38 @@ export default function GroupRoom() {
               <CardHeader className="p-4 pb-2 flex flex-row items-center justify-between">
                 <CardTitle className="text-[10px] font-mono text-muted-foreground flex items-center gap-2">
                   <Activity className="h-3 w-3 text-accent" /> WEEKLY SCORE
+                  <TooltipProvider delayDuration={100}>
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <button type="button" className="text-muted-foreground hover:text-primary">
+                          <Info className="h-3 w-3" />
+                        </button>
+                      </TooltipTrigger>
+                      <TooltipContent side="bottom" className="max-w-xs font-mono text-[10px] leading-relaxed">
+                        <div className="text-foreground mb-1">SCORING FORMULA</div>
+                        <div className="text-muted-foreground">
+                          score = √(min(messages, 10/hr)) × 5
+                          <br />+ distinctReactors × 1.0
+                          <br />+ tipsReceivedUsd × 2.0
+                        </div>
+                        <div className="text-foreground mt-2">REBALANCE</div>
+                        <div className="text-muted-foreground">
+                          newBps = 0.7 × (score / total) + 0.3 × carry
+                          <br />Pushed to Bags every Sunday 00:00 UTC.
+                        </div>
+                        <div className="text-foreground mt-2">ANTI-SPAM</div>
+                        <div className="text-muted-foreground">
+                          Only first 10 msgs/hour count. Reactors de-dupe.
+                        </div>
+                      </TooltipContent>
+                    </Tooltip>
+                  </TooltipProvider>
                 </CardTitle>
                 <Badge variant="outline" className="text-[9px] font-mono border-primary/30 text-primary px-1.5 py-0">LIVE</Badge>
               </CardHeader>
               <CardContent className="p-4 pt-0 space-y-3">
                 <p className="text-[10px] text-muted-foreground font-mono">
-                  Royalties rebalance based on chat activity. Messages, reactions, and tips earn points.
+                  Royalties rebalance based on chat activity. Hover the info icon for the formula.
                 </p>
                 {activity?.rows.slice(0, 8).map(row => (
                   <div key={row.user.id} className="flex flex-col gap-1">
