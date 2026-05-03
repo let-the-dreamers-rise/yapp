@@ -26,7 +26,12 @@ export function MessageContent({ content }: { content: string }) {
           const handle = p.slice(1).toLowerCase();
           return (
             <Link key={i} href={`/u/${handle}`}>
-              <span className="text-primary font-mono cursor-pointer hover:underline">{p}</span>
+              <span
+                className="inline-flex items-center rounded-md bg-primary/15 px-1.5 py-0.5 mx-px font-mono text-[12px] text-primary border border-primary/30 hover:bg-primary/25 cursor-pointer transition-colors"
+                data-testid="mention-chip"
+              >
+                {p}
+              </span>
             </Link>
           );
         }

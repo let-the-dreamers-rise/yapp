@@ -60,6 +60,12 @@ export default function GroupRoom() {
   const patchGroup = usePatchGroup();
 
   const [messageContent, setMessageContent] = useState("");
+  const [mentionState, setMentionState] = useState<{ open: boolean; query: string; start: number; index: number }>({
+    open: false,
+    query: "",
+    start: 0,
+    index: 0,
+  });
   const [replyTo, setReplyTo] = useState<Message | null>(null);
   const [pendingImage, setPendingImage] = useState<string | null>(null);
   const [imageBusy, setImageBusy] = useState(false);
@@ -681,19 +687,113 @@ export default function GroupRoom() {
                       >
                         {imageBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : <ImageIcon className="h-4 w-4" />}
                       </Button>
-                      <Input
-                        ref={inputRef}
-                        value={messageContent}
-                        onChange={e => setMessageContent(e.target.value)}
-                        placeholder={
-                          replyTo
-                            ? `Reply to @${replyTo.user.xHandle}...`
-                            : `Broadcast to $${group.ticker} holders... (use @handle to mention)`
-                        }
-                        className="flex-1 bg-card/50 border-primary/30 focus-visible:ring-primary/50 font-mono"
-                        disabled={postMessage.isPending}
-                        maxLength={2000}
-                      />
+                      <div className="relative flex-1">
+                        <Input
+                          ref={inputRef}
+                          value={messageContent}
+                          onChange={e => {
+                            const v = e.target.value;
+                            setMessageContent(v);
+                            const caret = e.target.selectionStart ?? v.length;
+                            const upto = v.slice(0, caret);
+                            const m = upto.match(/(?:^|\s)@([a-zA-Z0-9_]{0,32})$/);
+                            if (m && m[1] !== undefined) {
+                              const start = caret - (m[1].length + 1);
+                              setMentionState({ open: true, query: m[1].toLowerCase(), start, index: 0 });
+                            } else {
+                              setMentionState((s) => (s.open ? { ...s, open: false } : s));
+                            }
+                          }}
+                          onKeyDown={(e) => {
+                            if (!mentionState.open) return;
+                            const matches = (members ?? [])
+                              .filter((mm) => mm.user.xHandle.toLowerCase().startsWith(mentionState.query))
+                              .slice(0, 6);
+                            if (matches.length === 0) return;
+                            if (e.key === "ArrowDown") {
+                              e.preventDefault();
+                              setMentionState((s) => ({ ...s, index: (s.index + 1) % matches.length }));
+                            } else if (e.key === "ArrowUp") {
+                              e.preventDefault();
+                              setMentionState((s) => ({ ...s, index: (s.index - 1 + matches.length) % matches.length }));
+                            } else if (e.key === "Enter" || e.key === "Tab") {
+                              const pick = matches[mentionState.index] ?? matches[0];
+                              if (pick) {
+                                e.preventDefault();
+                                const before = messageContent.slice(0, mentionState.start);
+                                const afterStart = mentionState.start + 1 + mentionState.query.length;
+                                const after = messageContent.slice(afterStart);
+                                const insert = `@${pick.user.xHandle} `;
+                                const next = before + insert + after;
+                                setMessageContent(next);
+                                setMentionState({ open: false, query: "", start: 0, index: 0 });
+                                requestAnimationFrame(() => {
+                                  const el = inputRef.current;
+                                  if (el) {
+                                    const pos = before.length + insert.length;
+                                    el.focus();
+                                    el.setSelectionRange(pos, pos);
+                                  }
+                                });
+                              }
+                            } else if (e.key === "Escape") {
+                              setMentionState((s) => ({ ...s, open: false }));
+                            }
+                          }}
+                          placeholder={
+                            replyTo
+                              ? `Reply to @${replyTo.user.xHandle}...`
+                              : `Broadcast to $${group.ticker} holders... (use @handle to mention)`
+                          }
+                          className="w-full bg-card/50 border-primary/30 focus-visible:ring-primary/50 font-mono"
+                          disabled={postMessage.isPending}
+                          maxLength={2000}
+                        />
+                        {mentionState.open && (() => {
+                          const matches = (members ?? [])
+                            .filter((mm) => mm.user.xHandle.toLowerCase().startsWith(mentionState.query))
+                            .slice(0, 6);
+                          if (matches.length === 0) return null;
+                          return (
+                            <div
+                              className="absolute bottom-full left-0 mb-1 w-72 max-w-[90vw] rounded-md border border-primary/30 bg-popover/95 shadow-lg backdrop-blur z-30"
+                              data-testid="mention-popover"
+                            >
+                              {matches.map((mm, i) => (
+                                <button
+                                  key={mm.user.id}
+                                  type="button"
+                                  onMouseDown={(ev) => {
+                                    ev.preventDefault();
+                                    const before = messageContent.slice(0, mentionState.start);
+                                    const afterStart = mentionState.start + 1 + mentionState.query.length;
+                                    const after = messageContent.slice(afterStart);
+                                    const insert = `@${mm.user.xHandle} `;
+                                    setMessageContent(before + insert + after);
+                                    setMentionState({ open: false, query: "", start: 0, index: 0 });
+                                    requestAnimationFrame(() => {
+                                      const el = inputRef.current;
+                                      if (el) {
+                                        const pos = before.length + insert.length;
+                                        el.focus();
+                                        el.setSelectionRange(pos, pos);
+                                      }
+                                    });
+                                  }}
+                                  className={`w-full text-left px-2 py-1.5 flex items-center gap-2 font-mono text-xs ${
+                                    i === mentionState.index ? "bg-primary/20 text-primary" : "hover:bg-card/60"
+                                  }`}
+                                >
+                                  <span className="text-primary">@{mm.user.xHandle}</span>
+                                  {mm.user.displayName && (
+                                    <span className="text-muted-foreground truncate">{mm.user.displayName}</span>
+                                  )}
+                                </button>
+                              ))}
+                            </div>
+                          );
+                        })()}
+                      </div>
                       <Button
                         type="submit" size="icon"
                         className="bg-primary text-primary-foreground hover:bg-primary/90 shrink-0 box-glow"
