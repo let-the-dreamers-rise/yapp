@@ -6,6 +6,7 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { HoldingRow } from "./holdingRow";
+import type { ProfileRecentMessagesItem } from "./profileRecentMessagesItem";
 import type { User } from "./user";
 
 export interface Profile {
@@ -15,4 +16,5 @@ export interface Profile {
   messageCount: number;
   totalTipsReceivedUsd: number;
   memberships: HoldingRow[];
+  recentMessages: ProfileRecentMessagesItem[];
 }

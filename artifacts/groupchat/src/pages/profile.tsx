@@ -4,7 +4,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { AvatarDisplay } from "@/components/avatar-display";
 import { formatUsd, formatCompactUsd, formatBps } from "@/lib/format";
-import { ArrowRight, Coins, MessageSquare, TrendingUp, Pencil } from "lucide-react";
+import { ArrowRight, Coins, MessageSquare, TrendingUp, Pencil, Wallet, Lock } from "lucide-react";
 
 export default function Profile() {
   const { handle } = useParams<{ handle: string }>();
@@ -34,8 +34,10 @@ export default function Profile() {
     );
   }
 
-  const { user, totalLifetimeFeesUsd, groupCount, messageCount, totalTipsReceivedUsd, memberships } =
+  const { user, totalLifetimeFeesUsd, groupCount, messageCount, totalTipsReceivedUsd, memberships, recentMessages } =
     data;
+  const truncWallet = (w: string | null) =>
+    w && w.length > 10 ? `${w.slice(0, 4)}...${w.slice(-4)}` : w;
 
   return (
     <div className="container mx-auto px-4 py-10 max-w-5xl">
@@ -52,6 +54,18 @@ export default function Profile() {
                 year: "numeric",
               })}
             </div>
+            {user.walletAddress && (
+              <button
+                type="button"
+                onClick={() => void navigator.clipboard?.writeText(user.walletAddress!)}
+                className="mt-2 inline-flex items-center gap-1.5 text-[10px] font-mono text-muted-foreground hover:text-primary transition-colors"
+                title="Click to copy wallet address"
+                data-testid="profile-wallet"
+              >
+                <Wallet className="h-3 w-3" />
+                {truncWallet(user.walletAddress)}
+              </button>
+            )}
           </div>
           <div className="flex items-center gap-2">
             {isMe && (
@@ -79,6 +93,43 @@ export default function Profile() {
         <Stat label="MESSAGES" value={String(messageCount)} icon={MessageSquare} />
         <Stat label="TIPS RECEIVED" value={formatUsd(totalTipsReceivedUsd)} icon={Coins} />
       </div>
+
+      <h2 className="font-mono text-sm text-glow tracking-wider mb-3">RECENT ACTIVITY</h2>
+      {recentMessages.length === 0 ? (
+        <Card className="bg-card/30 border-dashed border-border/50 mb-8">
+          <CardContent className="p-8 text-center text-muted-foreground font-mono text-sm">
+            No messages yet.
+          </CardContent>
+        </Card>
+      ) : (
+        <div className="space-y-2 mb-8">
+          {recentMessages.map((m) => (
+            <Link key={m.id} href={`/groups/${m.groupId}?msg=${m.id}`}>
+              <Card className="bg-card/40 border-border/50 hover:border-primary/40 transition-colors cursor-pointer">
+                <CardContent className="p-3 flex items-start gap-3">
+                  <div className="font-mono text-xs text-primary shrink-0 mt-0.5">${m.groupTicker}</div>
+                  <div className="flex-1 min-w-0 text-sm text-muted-foreground">
+                    {m.gated ? (
+                      <span className="inline-flex items-center gap-1 italic">
+                        <Lock className="h-3 w-3" /> Hold ${m.groupTicker} to view
+                      </span>
+                    ) : m.content ? (
+                      <span className="line-clamp-2 break-words">{m.content}</span>
+                    ) : m.imageUrl ? (
+                      <span className="italic">[image]</span>
+                    ) : (
+                      <span className="italic">[no content]</span>
+                    )}
+                  </div>
+                  <div className="text-[10px] font-mono text-muted-foreground shrink-0">
+                    {new Date(m.createdAt).toLocaleDateString([], { month: "short", day: "numeric" })}
+                  </div>
+                </CardContent>
+              </Card>
+            </Link>
+          ))}
+        </div>
+      )}
 
       <h2 className="font-mono text-sm text-glow tracking-wider mb-3">HOLDINGS</h2>
       {memberships.length === 0 ? (

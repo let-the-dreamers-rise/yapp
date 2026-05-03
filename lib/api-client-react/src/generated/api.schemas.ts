@@ -460,6 +460,16 @@ export interface SearchResults {
   users: User[];
 }
 
+export type ProfileRecentMessagesItem = {
+  id: number;
+  groupId: number;
+  groupTicker: string;
+  content?: string | null;
+  imageUrl?: string | null;
+  createdAt: string;
+  gated: boolean;
+};
+
 export interface HoldingRow {
   group: Group;
   basisPoints: number;
@@ -478,6 +488,7 @@ export interface Profile {
   messageCount: number;
   totalTipsReceivedUsd: number;
   memberships: HoldingRow[];
+  recentMessages: ProfileRecentMessagesItem[];
 }
 
 export interface TipMessageBody {

@@ -625,7 +625,40 @@ export default function GroupRoom() {
                         </Button>
                       </div>
                     )}
-                    <form onSubmit={handlePostMessage} className="flex gap-2">
+                    <form
+                      onSubmit={handlePostMessage}
+                      className="flex gap-2"
+                      onPaste={(e) => {
+                        if (!isMember || imageBusy) return;
+                        const items = e.clipboardData?.items;
+                        if (!items) return;
+                        for (let i = 0; i < items.length; i++) {
+                          const it = items[i];
+                          if (it && it.kind === "file" && it.type.startsWith("image/")) {
+                            const f = it.getAsFile();
+                            if (f) {
+                              e.preventDefault();
+                              void handlePickImage(f);
+                              return;
+                            }
+                          }
+                        }
+                      }}
+                      onDragOver={(e) => {
+                        if (!isMember) return;
+                        if (Array.from(e.dataTransfer.types).includes("Files")) {
+                          e.preventDefault();
+                        }
+                      }}
+                      onDrop={(e) => {
+                        if (!isMember || imageBusy) return;
+                        const f = e.dataTransfer.files?.[0];
+                        if (f && f.type.startsWith("image/")) {
+                          e.preventDefault();
+                          void handlePickImage(f);
+                        }
+                      }}
+                    >
                       <input
                         ref={fileInputRef}
                         type="file"

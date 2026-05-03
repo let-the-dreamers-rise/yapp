@@ -1,5 +1,5 @@
 import { Router, type IRouter } from "express";
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import {
   db,
   usersTable,
@@ -14,6 +14,7 @@ import { computeWeeklyScores, startOfWeek } from "../lib/activity";
 const router: IRouter = Router();
 
 router.get("/users/:handle", async (req, res): Promise<void> => {
+  const viewerId = req.session.userId ?? null;
   const raw = Array.isArray(req.params.handle) ? req.params.handle[0] : req.params.handle;
   const handle = (raw ?? "").replace(/^@/, "").toLowerCase();
   if (!handle) {
@@ -72,6 +73,35 @@ router.get("/users/:handle", async (req, res): Promise<void> => {
     });
   }
 
+  // Recent messages by this user, gated by viewer membership of each group.
+  const viewerGroupIds = new Set<number>();
+  if (viewerId != null) {
+    const viewerMemberships = await db
+      .select({ groupId: groupMembersTable.groupId })
+      .from(groupMembersTable)
+      .where(eq(groupMembersTable.userId, viewerId));
+    for (const m of viewerMemberships) viewerGroupIds.add(m.groupId);
+  }
+  const recentRaw = await db
+    .select()
+    .from(messagesTable)
+    .where(and(eq(messagesTable.userId, user.id), sql`${messagesTable.deletedAt} is null`))
+    .orderBy(desc(messagesTable.createdAt))
+    .limit(10);
+  const recentMessages = recentRaw.map((m) => {
+    const visible = viewerId === user.id || viewerGroupIds.has(m.groupId);
+    const g = gMap.get(m.groupId);
+    return {
+      id: m.id,
+      groupId: m.groupId,
+      groupTicker: g?.ticker ?? "",
+      content: visible ? m.content : null,
+      imageUrl: visible ? m.imageUrl : null,
+      createdAt: m.createdAt.toISOString(),
+      gated: !visible,
+    };
+  });
+
   res.json({
     user: serializeUser(user),
     totalLifetimeFeesUsd: totalLifetime,
@@ -79,6 +109,7 @@ router.get("/users/:handle", async (req, res): Promise<void> => {
     messageCount: Number(msgCount ?? 0),
     totalTipsReceivedUsd: Number(tipsRecv ?? 0),
     memberships: rows.sort((a, b) => b.lifetimeFeesUsd - a.lifetimeFeesUsd),
+    recentMessages,
   });
 });
 

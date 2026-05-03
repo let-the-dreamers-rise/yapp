@@ -11,7 +11,14 @@ import { computeWeeklyScores, projectBasisPoints, startOfWeek } from "./activity
 import { rebalanceFeeShare, BAGS_CONFIG } from "./bags";
 import { recordFeedEvent } from "./feed";
 import { broadcastToGroup } from "./ws";
+import { createNotification } from "./notifications";
 import { logger } from "./logger";
+
+function fmtBpsDelta(prev: number, next: number): string {
+  const delta = next - prev;
+  const sign = delta > 0 ? "+" : "";
+  return `${sign}${(delta / 100).toFixed(2)}%`;
+}
 
 export interface RebalanceChange {
   userId: number;
@@ -107,6 +114,21 @@ export async function runGroupRebalance(
     summary: `Rebalanced $${group.ticker} fee share across ${changes.length} members`,
     amountUsd: null,
   });
+
+  // Fan out a rebalance notification to every member, with their personal delta.
+  for (const c of changes) {
+    const summary =
+      c.previousBps === c.newBps
+        ? `Your $${group.ticker} fee share held at ${(c.newBps / 100).toFixed(2)}%`
+        : `Your $${group.ticker} fee share moved ${fmtBpsDelta(c.previousBps, c.newBps)} to ${(c.newBps / 100).toFixed(2)}%`;
+    await createNotification({
+      userId: c.userId,
+      kind: "rebalance",
+      groupId,
+      actorId: null,
+      summary,
+    });
+  }
 
   const result: RebalanceResult = {
     groupId,

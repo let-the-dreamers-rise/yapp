@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Coins, Reply, Pencil, Trash2, X, Check, MoreHorizontal } from "lucide-react";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { formatUsd } from "@/lib/format";
 import { AvatarDisplay } from "./avatar-display";
 import { objectPathToUrl } from "@/lib/upload";
@@ -73,6 +74,7 @@ export function MessageItem({
 }) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(msg.content || "");
+  const [lightboxOpen, setLightboxOpen] = useState(false);
   const isDeleted = !!msg.deletedAt;
   const imgUrl = objectPathToUrl(msg.imageUrl ?? null);
 
@@ -181,13 +183,30 @@ export function MessageItem({
               <MessageContent content={msg.content || ""} />
             </div>
             {imgUrl && (
-              <a href={imgUrl} target="_blank" rel="noreferrer noopener">
-                <img
-                  src={imgUrl}
-                  alt=""
-                  className="mt-2 max-h-72 max-w-sm rounded border border-border/40 object-cover"
-                />
-              </a>
+              <>
+                <button
+                  type="button"
+                  onClick={() => setLightboxOpen(true)}
+                  className="block mt-2 cursor-zoom-in"
+                  aria-label="Open image"
+                >
+                  <img
+                    src={imgUrl}
+                    alt=""
+                    className="max-h-72 max-w-sm rounded border border-border/40 object-cover hover:border-primary/40 transition-colors"
+                  />
+                </button>
+                <Dialog open={lightboxOpen} onOpenChange={setLightboxOpen}>
+                  <DialogContent className="max-w-[95vw] max-h-[95vh] p-2 bg-background/95 border-border/50 flex items-center justify-center">
+                    <DialogTitle className="sr-only">Image</DialogTitle>
+                    <img
+                      src={imgUrl}
+                      alt=""
+                      className="max-h-[90vh] max-w-full object-contain rounded"
+                    />
+                  </DialogContent>
+                </Dialog>
+              </>
             )}
             {msg.linkPreview && (msg.linkPreview.title || msg.linkPreview.description || msg.linkPreview.imageUrl) && (
               <a

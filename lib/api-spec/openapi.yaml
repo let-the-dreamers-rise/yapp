@@ -1514,6 +1514,19 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/HoldingRow"
+        recentMessages:
+          type: array
+          items:
+            type: object
+            properties:
+              id: { type: integer }
+              groupId: { type: integer }
+              groupTicker: { type: string }
+              content: { type: string, nullable: true }
+              imageUrl: { type: string, nullable: true }
+              createdAt: { type: string, format: date-time }
+              gated: { type: boolean }
+            required: [id, groupId, groupTicker, createdAt, gated]
       required:
         - user
         - totalLifetimeFeesUsd
@@ -1521,6 +1534,7 @@ components:
         - messageCount
         - totalTipsReceivedUsd
         - memberships
+        - recentMessages
 
     Tip:
       type: object

@@ -1354,6 +1354,17 @@ export const GetProfileResponse = zod.object({
       joinedAt: zod.coerce.date(),
     }),
   ),
+  recentMessages: zod.array(
+    zod.object({
+      id: zod.number(),
+      groupId: zod.number(),
+      groupTicker: zod.string(),
+      content: zod.string().nullish(),
+      imageUrl: zod.string().nullish(),
+      createdAt: zod.coerce.date(),
+      gated: zod.boolean(),
+    }),
+  ),
 });
 
 /**

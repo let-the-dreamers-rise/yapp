@@ -58,6 +58,7 @@ export * from "./patchGroupBody";
 export * from "./patchMeBody";
 export * from "./postMessageBody";
 export * from "./profile";
+export * from "./profileRecentMessagesItem";
 export * from "./reactBody";
 export * from "./rebalanceChange";
 export * from "./rebalanceResult";
