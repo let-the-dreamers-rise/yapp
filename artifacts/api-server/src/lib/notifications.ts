@@ -71,6 +71,7 @@ export async function parseAndCreateMentions(opts: {
   messageId: number;
   authorId: number;
   authorHandle: string;
+  skipUserIds?: Set<number>;
 }): Promise<number[]> {
   const handles = Array.from(opts.content.matchAll(/@([a-zA-Z0-9_]{1,32})/g))
     .map((m) => m[1]?.toLowerCase())
@@ -90,6 +91,7 @@ export async function parseAndCreateMentions(opts: {
   for (const u of users) {
     if (u.id === opts.authorId) continue;
     if (!memberSet.has(u.id)) continue;
+    if (opts.skipUserIds?.has(u.id)) continue;
     ids.push(u.id);
     await createNotification({
       userId: u.id,

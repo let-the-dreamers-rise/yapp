@@ -88,16 +88,18 @@ function stripGatedFields<
   T extends {
     content: string | null;
     imageUrl: string | null;
-    parent: { content: string | null } | null;
+    parent: { id: number; content: string | null } | null;
+    mentions?: unknown[];
   },
->(m: T): T & { linkPreview: null } {
+>(m: T): T & { linkPreview: null; mentions: never[] } {
   return {
     ...m,
     content: null,
     imageUrl: null,
     linkPreview: null,
-    parent: m.parent ? { ...m.parent, content: null } : null,
-  };
+    mentions: [],
+    parent: m.parent ? { id: m.parent.id, content: null } : null,
+  } as T & { linkPreview: null; mentions: never[] };
 }
 
 router.get("/groups/:id/messages", async (req, res): Promise<void> => {
@@ -312,22 +314,38 @@ router.patch("/messages/:messageId", async (req, res): Promise<void> => {
     res.status(403).json({ error: "Edit window expired (15 minutes)" });
     return;
   }
+  const [user] = await db.select().from(usersTable).where(eq(usersTable.id, userId));
+  if (!user) {
+    res.status(500).json({ error: "User missing" });
+    return;
+  }
+  const [group] = await db.select().from(groupsTable).where(eq(groupsTable.id, msg.groupId));
+  // Re-parse mentions: notify any newly-mentioned members; persist updated set.
+  const prevMentions = new Set(Array.isArray(msg.mentionedUserIds) ? msg.mentionedUserIds : []);
+  const newMentionIds = group
+    ? await parseAndCreateMentions({
+        content: parsed.data.content,
+        groupId: msg.groupId,
+        groupTicker: group.ticker,
+        messageId,
+        authorId: userId,
+        authorHandle: user.xHandle,
+        skipUserIds: prevMentions,
+      })
+    : [];
+  const mergedMentionIds = Array.from(new Set([...prevMentions, ...newMentionIds]));
   const [updated] = await db
     .update(messagesTable)
     .set({
       content: parsed.data.content,
       imageUrl: parsed.data.imageUrl ?? msg.imageUrl,
+      mentionedUserIds: mergedMentionIds,
       editedAt: new Date(),
     })
     .where(eq(messagesTable.id, messageId))
     .returning();
   if (!updated) {
     res.status(500).json({ error: "Failed to edit" });
-    return;
-  }
-  const [user] = await db.select().from(usersTable).where(eq(usersTable.id, userId));
-  if (!user) {
-    res.status(500).json({ error: "User missing" });
     return;
   }
   const [hydrated] = await hydrateMessages([{ m: updated, u: user }]);
