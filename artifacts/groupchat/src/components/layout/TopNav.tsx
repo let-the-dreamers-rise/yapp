@@ -3,7 +3,8 @@ import { useGetMe, useLogout } from "@workspace/api-client-react";
 import { Button } from "@/components/ui/button";
 import { useQueryClient } from "@tanstack/react-query";
 import { getGetMeQueryKey } from "@workspace/api-client-react";
-import { Activity, Terminal, Zap, LogOut, Trophy, Wallet, Menu } from "lucide-react";
+import { Activity, Terminal, Zap, LogOut, Trophy, Wallet, Menu, ImageIcon, X as XIcon } from "lucide-react";
+import { useEffect, useState } from "react";
 import { NotificationBell } from "@/components/notification-bell";
 import { SearchBox } from "@/components/search-box";
 import { AvatarDisplay } from "@/components/avatar-display";
@@ -20,6 +21,19 @@ export function TopNav() {
   const logout = useLogout();
   const [, setLocation] = useLocation();
   const queryClient = useQueryClient();
+
+  const [avatarPromptDismissed, setAvatarPromptDismissed] = useState(false);
+  useEffect(() => {
+    if (typeof window !== "undefined" && localStorage.getItem("groupchat:avatarPromptDismissed") === "1") {
+      setAvatarPromptDismissed(true);
+    }
+  }, []);
+  const dismissAvatarPrompt = () => {
+    try { localStorage.setItem("groupchat:avatarPromptDismissed", "1"); } catch { /* noop */ }
+    setAvatarPromptDismissed(true);
+  };
+  const showAvatarPrompt =
+    !!me?.user && !me.user.avatarUrl && !avatarPromptDismissed;
 
   const handleLogout = async () => {
     await logout.mutateAsync(undefined);
@@ -136,6 +150,33 @@ export function TopNav() {
           )}
         </div>
       </div>
+      {showAvatarPrompt && (
+        <div className="border-t border-primary/30 bg-primary/10">
+          <div className="container mx-auto px-3 md:px-4 py-1.5 flex items-center gap-2 text-[11px] font-mono">
+            <ImageIcon className="h-3 w-3 text-primary shrink-0" />
+            <span className="text-primary truncate">
+              Welcome @{me?.user?.xHandle}. Add a profile photo so other holders recognize you.
+            </span>
+            <Link href="/me/profile">
+              <button
+                type="button"
+                className="ml-auto px-2 py-0.5 rounded border border-primary/40 text-primary hover:bg-primary/20 transition-colors shrink-0"
+                onClick={dismissAvatarPrompt}
+              >
+                Upload now
+              </button>
+            </Link>
+            <button
+              type="button"
+              onClick={dismissAvatarPrompt}
+              aria-label="Dismiss"
+              className="text-primary/60 hover:text-primary shrink-0"
+            >
+              <XIcon className="h-3 w-3" />
+            </button>
+          </div>
+        </div>
+      )}
     </nav>
   );
 }
