@@ -345,9 +345,18 @@ router.patch("/messages/:messageId", async (req, res): Promise<void> => {
   const currentMentionUsers = handleSet.size
     ? await db.select().from(usersTable).where(inArray(usersTable.xHandle, Array.from(handleSet)))
     : [];
-  const currentMentionIds = currentMentionUsers
+  const candidateIds = currentMentionUsers
     .filter((u) => u.id !== userId)
     .map((u) => u.id);
+  // Mentions are group-scoped: only retain handles that belong to a member.
+  const memberFilterRows = candidateIds.length
+    ? await db
+        .select({ userId: groupMembersTable.userId })
+        .from(groupMembersTable)
+        .where(and(eq(groupMembersTable.groupId, msg.groupId), inArray(groupMembersTable.userId, candidateIds)))
+    : [];
+  const memberSet = new Set(memberFilterRows.map((r) => r.userId));
+  const currentMentionIds = candidateIds.filter((id) => memberSet.has(id));
   const mergedMentionIds = Array.from(new Set([...currentMentionIds, ...freshMentionIds]));
   const [updated] = await db
     .update(messagesTable)
