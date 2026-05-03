@@ -22,7 +22,7 @@ export function Scene3() {
       transition={{ duration: 0.5 }}
     >
       <motion.h1 className="text-8xl font-display font-black text-primary mb-12 tracking-tight">
-        GROUPCHAT
+        YAPP
       </motion.h1>
 
       <div className="grid grid-cols-2 gap-16 flex-1">
@@ -32,8 +32,8 @@ export function Scene3() {
             animate={phase >= 1 ? { opacity: 1, y: 0 } : { opacity: 0, y: 20 }}
             className="text-3xl font-mono text-white"
           >
-            &gt; Every group launches a real Bags coin in 30s.<br/>
-            &gt; Hold to chat.
+            &gt; Every room launches a real Bags coin in 30s.<br/>
+            &gt; Hold to yap.
           </motion.div>
 
           <motion.div

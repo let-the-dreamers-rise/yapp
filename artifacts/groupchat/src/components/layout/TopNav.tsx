@@ -46,7 +46,7 @@ export function TopNav() {
       <div className="container mx-auto flex h-14 items-center px-3 md:px-4 gap-2 md:gap-4">
         <Link href="/" className="flex items-center gap-2 text-primary hover:text-primary/80 transition-colors">
           <Terminal className="h-5 w-5" />
-          <span className="font-mono font-bold text-glow tracking-tight hidden sm:inline">GROUPCHAT</span>
+          <span className="font-mono font-bold text-glow tracking-tight hidden sm:inline">YAPP</span>
         </Link>
         {me && me.bagsLiveMode === false && (
           <span

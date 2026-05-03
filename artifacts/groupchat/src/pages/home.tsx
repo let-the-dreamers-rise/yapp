@@ -112,7 +112,7 @@ function LiveRebalanceCard({ activity }: { activity: ActivitySnapshot | undefine
         </div>
         <div className="mt-5 pt-4 border-t border-border/40 flex items-center justify-between text-xs font-mono">
           <span className="text-muted-foreground">PROTOCOL FEE</span>
-          <span className="text-primary text-glow">500 BPS → GROUPCHAT</span>
+          <span className="text-primary text-glow">500 BPS → YAPP</span>
         </div>
       </CardContent>
     </Card>
@@ -276,7 +276,7 @@ export default function Home() {
             </h2>
             <p className="text-muted-foreground mb-4">
               Friend.tech paid early holders. We pay the people who actually show up.
-              Every Sunday at 00:00 UTC, GROUPCHAT reads the on-chain activity log and
+              Every Sunday at 00:00 UTC, YAPP reads the on-chain activity log and
               calls Bags <code className="font-mono text-primary">updateFeeShare</code>{" "}
               on every group. No vote, no admin discretion — just the formula.
             </p>
@@ -310,7 +310,7 @@ export default function Home() {
             {
               n: "01",
               title: "Launch a coin in 30 seconds",
-              body: "Bags createTokenInfo + createFeeShareConfiguration with your founders' splits. Initial split example: 4× founders at 2,375 bps each + 500 bps to GROUPCHAT = 10,000 bps.",
+              body: "Bags createTokenInfo + createFeeShareConfiguration with your founders' splits. Initial split example: 4× founders at 2,375 bps each + 500 bps to YAPP = 10,000 bps.",
             },
             {
               n: "02",
@@ -320,7 +320,7 @@ export default function Home() {
             {
               n: "03",
               title: "Sunday 00:00 UTC: rebalance",
-              body: "We push new royalty splits on-chain via Bags admin updateFeeShare. Lurkers fade, posters rise. The GROUPCHAT partner key always earns 500 BPS — that's how the protocol scales without per-launch fees.",
+              body: "We push new royalty splits on-chain via Bags admin updateFeeShare. Lurkers fade, posters rise. The YAPP partner key always earns 500 BPS — that's how the protocol scales without per-launch fees.",
             },
           ].map((step) => (
             <Card key={step.n} className="bg-card/40 backdrop-blur border-border/50">

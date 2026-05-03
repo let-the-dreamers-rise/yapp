@@ -947,7 +947,7 @@ export default function GroupRoom() {
                   <span className="font-mono text-xs text-muted-foreground">BPS · 5%</span>
                 </div>
                 <p className="text-[10px] text-muted-foreground mt-1 font-mono">
-                  GROUPCHAT earns 5% of all ${group.ticker} fees via Bags partner config.
+                  YAPP earns 5% of all ${group.ticker} fees via Bags partner config.
                 </p>
               </CardContent>
             </Card>

@@ -57,15 +57,15 @@ export default function Pitch() {
             THE SOLUTION
           </div>
           <p className="text-lg">
-            <span className="text-primary text-glow font-bold">GROUPCHAT</span>{" "}
-            pays the people who do the work.
+            <span className="text-primary text-glow font-bold">YAPP</span>{" "}
+            pays the people who yap.
           </p>
           <ul className="space-y-2 text-sm text-foreground">
             <li className="flex gap-3">
               <span className="text-primary font-mono shrink-0">01</span>
               <span>
-                Anyone launches a group in 30 seconds. We mint a real token via
-                the Bags SDK and embed the GROUPCHAT 500 bps partner fee in
+                Anyone launches a room in 30 seconds. We mint a real token via
+                the Bags SDK and embed the YAPP 500 bps partner fee in
                 <code className="font-mono text-primary"> createFeeShareConfiguration</code>.
               </span>
             </li>

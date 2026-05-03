@@ -56,7 +56,7 @@ export default function Login() {
           </div>
           <div>
             <CardTitle className="text-2xl font-bold tracking-tight">
-              Sign in to GROUPCHAT
+              Sign in to YAPP
             </CardTitle>
             <CardDescription>
               Authenticate with your X account. After signing in, link a Solana

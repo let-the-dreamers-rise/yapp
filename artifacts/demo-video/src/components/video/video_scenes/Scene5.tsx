@@ -36,7 +36,7 @@ export function Scene5() {
           transition={{ type: 'spring', damping: 12 }}
           className="text-8xl font-display font-black text-transparent bg-clip-text bg-gradient-to-r from-primary to-yellow drop-shadow-[0_0_30px_rgba(0,255,65,0.4)]"
         >
-          GROUPCHAT
+          YAPP
         </motion.div>
         
         <motion.div

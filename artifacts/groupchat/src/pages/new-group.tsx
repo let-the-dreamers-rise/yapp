@@ -289,7 +289,7 @@ export default function NewGroup() {
               </Button>
               
               <p className="text-center text-xs font-mono text-muted-foreground">
-                Protocol fee: 500 BPS (5%) to GROUPCHAT
+                Protocol fee: 500 BPS (5%) to YAPP
               </p>
             </form>
           </Form>

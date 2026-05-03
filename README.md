@@ -1,6 +1,6 @@
-# GROUPCHAT
+# YAPP
 
-> The chat is the cap table.
+> Get paid to yap. The chat is the cap table.
 >
 > A token-gated group chat where every room launches a real Bags coin and
 > royalty splits rebalance weekly toward whoever actually shows up.
@@ -16,11 +16,11 @@ extract all the value, posters get nothing, and the people who keep the
 room alive eventually leave. Friend.tech paid early holders. Telegram
 trading rooms pay nobody. Discord pays the platform.
 
-**GROUPCHAT pays the people who do the work.**
+**YAPP pays the people who do the work.**
 
 1. Anyone can launch a group in 30 seconds. We mint a real token through
    the Bags SDK and create a fee-share configuration that includes a
-   500 bps protocol fee to the GROUPCHAT partner key.
+   500 bps protocol fee to the YAPP partner key.
 2. Hold the coin to read and post. We verify holdings on-chain by reading
    SPL balances from a linked Solana wallet (Phantom / Solflare /
    anything that signs).
@@ -155,7 +155,7 @@ pnpm --filter @workspace/scripts run seed-demo
 
 - **Real Bags integration.** Not a clone of Bags — a *partner* on Bags.
   Every group launch creates a real `createFeeShareConfiguration` with
-  the GROUPCHAT key embedded for 500 bps. We earn alongside our users on
+  the YAPP key embedded for 500 bps. We earn alongside our users on
   every swap, forever.
 - **On-chain holder verification.** Wallet linking uses signed-message
   proof (no transaction fee). Membership is reconciled from SPL balances
