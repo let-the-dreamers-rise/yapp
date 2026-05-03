@@ -3,20 +3,31 @@ info:
   # Do not change the title, if the title changes, the import paths will be broken
   title: Api
   version: 0.1.0
-  description: API specification
+  description: GROUPCHAT API — token-gated group chats where the group is the coin (built on Bags)
 servers:
   - url: /api
     description: Base API path
 tags:
   - name: health
     description: Health operations
+  - name: auth
+    description: Wallet / X handle sign in
+  - name: groups
+    description: Group coins (chats backed by Bags tokens)
+  - name: members
+    description: Members and royalty splits
+  - name: messages
+    description: Chat messages, tips, reactions
+  - name: activity
+    description: Activity scoring + dynamic split rebalancing
+  - name: stats
+    description: Global discovery, trending, feed
 paths:
   /healthz:
     get:
       operationId: healthCheck
       tags: [health]
       summary: Health check
-      description: Returns server health status
       responses:
         "200":
           description: Healthy
@@ -24,6 +35,390 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/HealthStatus"
+
+  /me:
+    get:
+      operationId: getMe
+      tags: [auth]
+      summary: Get current signed-in user (returns null if not signed in)
+      responses:
+        "200":
+          description: Current user or null
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MeResponse"
+
+  /auth/login:
+    post:
+      operationId: login
+      tags: [auth]
+      summary: Sign in with X handle (demo auth — issues session cookie)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LoginBody"
+      responses:
+        "200":
+          description: Signed in
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+        "400":
+          description: Invalid input
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /auth/logout:
+    post:
+      operationId: logout
+      tags: [auth]
+      summary: Sign out
+      responses:
+        "204":
+          description: Signed out
+
+  /groups:
+    get:
+      operationId: listGroups
+      tags: [groups]
+      summary: List groups (filterable by mine/trending/recent)
+      parameters:
+        - name: filter
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [recent, trending, mine]
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 30
+      responses:
+        "200":
+          description: List of groups
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Group"
+    post:
+      operationId: createGroup
+      tags: [groups]
+      summary: Create + launch a group coin on Bags
+      description: Calls Bags createTokenInfo + createFeeShareConfiguration + createTokenLaunchTransaction. Always allocates a small BPS slice (PROTOCOL_BPS) to the GROUPCHAT partner key — that's how the protocol earns.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateGroupBody"
+      responses:
+        "201":
+          description: Group created and launching
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Group"
+        "400":
+          description: Invalid input
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Not signed in
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /groups/{id}:
+    get:
+      operationId: getGroup
+      tags: [groups]
+      summary: Get a group by id with full detail (members, recent stats)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Group detail
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GroupDetail"
+        "404":
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /groups/{id}/members:
+    get:
+      operationId: listGroupMembers
+      tags: [members]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Members of a group with current splits
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/GroupMember"
+
+  /groups/{id}/messages:
+    get:
+      operationId: listGroupMessages
+      tags: [messages]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 50
+            minimum: 1
+            maximum: 200
+        - name: before
+          in: query
+          required: false
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Messages (newest last)
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Message"
+        "403":
+          description: Not a token holder
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    post:
+      operationId: postMessage
+      tags: [messages]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PostMessageBody"
+      responses:
+        "201":
+          description: Message posted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Message"
+        "401":
+          description: Not signed in
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Not a token holder
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /groups/{id}/messages/{messageId}/tip:
+    post:
+      operationId: tipMessage
+      tags: [messages]
+      summary: Tip a message in the group's coin (gold-plated message)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+        - name: messageId
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TipMessageBody"
+      responses:
+        "200":
+          description: Tip successful
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Tip"
+        "400":
+          description: Invalid input
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Not signed in
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /groups/{id}/messages/{messageId}/react:
+    post:
+      operationId: reactToMessage
+      tags: [messages]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+        - name: messageId
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReactBody"
+      responses:
+        "200":
+          description: Reaction added
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Message"
+        "401":
+          description: Not signed in
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /groups/{id}/activity:
+    get:
+      operationId: getGroupActivity
+      tags: [activity]
+      summary: This week's per-member participation score and projected new BPS splits
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Activity snapshot
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ActivitySnapshot"
+
+  /groups/{id}/rebalance:
+    post:
+      operationId: rebalanceGroup
+      tags: [activity]
+      summary: Trigger an on-chain dynamic split rebalance via Bags admin update-fee-share
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Rebalance executed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RebalanceResult"
+        "401":
+          description: Not signed in / not group admin
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /stats/global:
+    get:
+      operationId: getGlobalStats
+      tags: [stats]
+      summary: Global protocol stats (groups, volume, fees, members)
+      responses:
+        "200":
+          description: Global stats
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GlobalStats"
+
+  /feed:
+    get:
+      operationId: getFeed
+      tags: [stats]
+      summary: Cross-group activity feed (recent launches, big tips, rebalances)
+      parameters:
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 30
+            minimum: 1
+            maximum: 100
+      responses:
+        "200":
+          description: Recent activity
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/FeedItem"
+
 components:
   schemas:
     HealthStatus:
@@ -31,6 +426,419 @@ components:
       properties:
         status:
           type: string
-      required:
-        - status
+      required: [status]
 
+    ErrorResponse:
+      type: object
+      properties:
+        error:
+          type: string
+      required: [error]
+
+    User:
+      type: object
+      properties:
+        id:
+          type: integer
+        xHandle:
+          type: string
+        displayName:
+          type: string
+        avatarUrl:
+          type: ["string", "null"]
+        walletAddress:
+          type: ["string", "null"]
+        createdAt:
+          type: string
+          format: date-time
+      required: [id, xHandle, displayName, avatarUrl, walletAddress, createdAt]
+
+    MeResponse:
+      type: object
+      properties:
+        user:
+          oneOf:
+            - $ref: "#/components/schemas/User"
+            - type: "null"
+      required: [user]
+
+    LoginBody:
+      type: object
+      properties:
+        xHandle:
+          type: string
+          minLength: 1
+          maxLength: 32
+        displayName:
+          type: string
+          minLength: 1
+          maxLength: 64
+      required: [xHandle, displayName]
+
+    Group:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        ticker:
+          type: string
+        description:
+          type: string
+        imageUrl:
+          type: ["string", "null"]
+        tokenMint:
+          type: ["string", "null"]
+        status:
+          type: string
+          enum: [draft, launching, live]
+        memberCount:
+          type: integer
+        holderCount:
+          type: integer
+        priceUsd:
+          type: number
+        marketCapUsd:
+          type: number
+        volume24hUsd:
+          type: number
+        lifetimeFeesUsd:
+          type: number
+        lastRebalanceAt:
+          type: ["string", "null"]
+          format: date-time
+        createdById:
+          type: integer
+        createdAt:
+          type: string
+          format: date-time
+      required:
+        - id
+        - name
+        - ticker
+        - description
+        - imageUrl
+        - tokenMint
+        - status
+        - memberCount
+        - holderCount
+        - priceUsd
+        - marketCapUsd
+        - volume24hUsd
+        - lifetimeFeesUsd
+        - lastRebalanceAt
+        - createdById
+        - createdAt
+
+    GroupDetail:
+      allOf:
+        - $ref: "#/components/schemas/Group"
+        - type: object
+          properties:
+            members:
+              type: array
+              items:
+                $ref: "#/components/schemas/GroupMember"
+            recentMessages:
+              type: array
+              items:
+                $ref: "#/components/schemas/Message"
+            isMember:
+              type: boolean
+          required: [members, recentMessages, isMember]
+
+    GroupMember:
+      type: object
+      properties:
+        id:
+          type: integer
+        groupId:
+          type: integer
+        user:
+          $ref: "#/components/schemas/User"
+        role:
+          type: string
+          enum: [admin, member]
+        basisPoints:
+          type: integer
+          description: Current royalty share (out of 10000) — re-balanced weekly
+        lifetimeFeesUsd:
+          type: number
+        weeklyActivityScore:
+          type: number
+        joinedAt:
+          type: string
+          format: date-time
+      required:
+        - id
+        - groupId
+        - user
+        - role
+        - basisPoints
+        - lifetimeFeesUsd
+        - weeklyActivityScore
+        - joinedAt
+
+    CreateGroupBody:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 32
+        ticker:
+          type: string
+          minLength: 1
+          maxLength: 10
+        description:
+          type: string
+          minLength: 1
+          maxLength: 280
+        imageUrl:
+          type: ["string", "null"]
+        members:
+          type: array
+          minItems: 1
+          maxItems: 20
+          items:
+            $ref: "#/components/schemas/CreateGroupMemberInput"
+      required: [name, ticker, description, members]
+
+    CreateGroupMemberInput:
+      type: object
+      properties:
+        xHandle:
+          type: string
+          minLength: 1
+          maxLength: 32
+        displayName:
+          type: string
+          minLength: 1
+          maxLength: 64
+        basisPoints:
+          type: integer
+          minimum: 0
+          maximum: 10000
+      required: [xHandle, displayName, basisPoints]
+
+    Message:
+      type: object
+      properties:
+        id:
+          type: integer
+        groupId:
+          type: integer
+        user:
+          $ref: "#/components/schemas/User"
+        content:
+          type: string
+        tipTotalUsd:
+          type: number
+        reactionCount:
+          type: integer
+        createdAt:
+          type: string
+          format: date-time
+      required:
+        - id
+        - groupId
+        - user
+        - content
+        - tipTotalUsd
+        - reactionCount
+        - createdAt
+
+    PostMessageBody:
+      type: object
+      properties:
+        content:
+          type: string
+          minLength: 1
+          maxLength: 2000
+      required: [content]
+
+    Tip:
+      type: object
+      properties:
+        id:
+          type: integer
+        messageId:
+          type: integer
+        groupId:
+          type: integer
+        fromUser:
+          $ref: "#/components/schemas/User"
+        amountTokens:
+          type: number
+        amountUsd:
+          type: number
+        txSignature:
+          type: ["string", "null"]
+        createdAt:
+          type: string
+          format: date-time
+      required:
+        - id
+        - messageId
+        - groupId
+        - fromUser
+        - amountTokens
+        - amountUsd
+        - txSignature
+        - createdAt
+
+    TipMessageBody:
+      type: object
+      properties:
+        amountTokens:
+          type: number
+          minimum: 0.000001
+      required: [amountTokens]
+
+    ReactBody:
+      type: object
+      properties:
+        emoji:
+          type: string
+          minLength: 1
+          maxLength: 16
+      required: [emoji]
+
+    ActivitySnapshot:
+      type: object
+      properties:
+        groupId:
+          type: integer
+        weekStart:
+          type: string
+          format: date-time
+        nextRebalanceAt:
+          type: string
+          format: date-time
+        rows:
+          type: array
+          items:
+            $ref: "#/components/schemas/ActivityRow"
+        totalScore:
+          type: number
+      required: [groupId, weekStart, nextRebalanceAt, rows, totalScore]
+
+    ActivityRow:
+      type: object
+      properties:
+        user:
+          $ref: "#/components/schemas/User"
+        messages:
+          type: integer
+        tipsReceivedUsd:
+          type: number
+        reactionsReceived:
+          type: integer
+        score:
+          type: number
+        currentBasisPoints:
+          type: integer
+        projectedBasisPoints:
+          type: integer
+        delta:
+          type: integer
+      required:
+        - user
+        - messages
+        - tipsReceivedUsd
+        - reactionsReceived
+        - score
+        - currentBasisPoints
+        - projectedBasisPoints
+        - delta
+
+    RebalanceResult:
+      type: object
+      properties:
+        groupId:
+          type: integer
+        txSignature:
+          type: string
+        bagsRequestId:
+          type: string
+        appliedAt:
+          type: string
+          format: date-time
+        changes:
+          type: array
+          items:
+            $ref: "#/components/schemas/RebalanceChange"
+      required: [groupId, txSignature, bagsRequestId, appliedAt, changes]
+
+    RebalanceChange:
+      type: object
+      properties:
+        userId:
+          type: integer
+        xHandle:
+          type: string
+        previousBps:
+          type: integer
+        newBps:
+          type: integer
+      required: [userId, xHandle, previousBps, newBps]
+
+    GlobalStats:
+      type: object
+      properties:
+        totalGroups:
+          type: integer
+        totalMembers:
+          type: integer
+        totalHolders:
+          type: integer
+        totalVolumeUsd:
+          type: number
+        totalFeesPaidUsd:
+          type: number
+        protocolFeesUsd:
+          type: number
+        groupsLaunched24h:
+          type: integer
+        topGroups:
+          type: array
+          items:
+            $ref: "#/components/schemas/Group"
+      required:
+        - totalGroups
+        - totalMembers
+        - totalHolders
+        - totalVolumeUsd
+        - totalFeesPaidUsd
+        - protocolFeesUsd
+        - groupsLaunched24h
+        - topGroups
+
+    FeedItem:
+      type: object
+      properties:
+        id:
+          type: integer
+        kind:
+          type: string
+          enum: [launch, tip, rebalance, message]
+        group:
+          $ref: "#/components/schemas/Group"
+        actor:
+          $ref: "#/components/schemas/User"
+        summary:
+          type: string
+        amountUsd:
+          type: ["number", "null"]
+        createdAt:
+          type: string
+          format: date-time
+      required:
+        - id
+        - kind
+        - group
+        - actor
+        - summary
+        - amountUsd
+        - createdAt

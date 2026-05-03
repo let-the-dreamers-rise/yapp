@@ -15,7 +15,9 @@ if (Number.isNaN(port) || port <= 0) {
   throw new Error(`Invalid PORT value: "${rawPort}"`);
 }
 
-app.listen(port, (err) => {
+import { setupWebSocket } from "./lib/ws";
+
+const server = app.listen(port, (err) => {
   if (err) {
     logger.error({ err }, "Error listening on port");
     process.exit(1);
@@ -23,3 +25,5 @@ app.listen(port, (err) => {
 
   logger.info({ port }, "Server listening");
 });
+
+setupWebSocket(server);
