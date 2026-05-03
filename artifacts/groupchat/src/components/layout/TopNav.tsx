@@ -3,7 +3,7 @@ import { useGetMe, useLogout } from "@workspace/api-client-react";
 import { Button } from "@/components/ui/button";
 import { useQueryClient } from "@tanstack/react-query";
 import { getGetMeQueryKey } from "@workspace/api-client-react";
-import { Activity, Terminal, Zap, LogOut } from "lucide-react";
+import { Activity, Terminal, Zap, LogOut, Trophy, Wallet } from "lucide-react";
 
 export function TopNav() {
   const { data: me } = useGetMe();
@@ -28,10 +28,20 @@ export function TopNav() {
           <Link href="/groups" className="text-muted-foreground hover:text-foreground transition-colors">
             Markets
           </Link>
+          <Link href="/leaderboard" className="text-muted-foreground hover:text-foreground transition-colors flex items-center gap-1">
+            <Trophy className="h-4 w-4" />
+            Leaderboard
+          </Link>
           <Link href="/feed" className="text-muted-foreground hover:text-foreground transition-colors flex items-center gap-1">
             <Activity className="h-4 w-4" />
             Live Feed
           </Link>
+          {me?.user && (
+            <Link href="/me/holdings" className="text-muted-foreground hover:text-foreground transition-colors flex items-center gap-1">
+              <Wallet className="h-4 w-4" />
+              My Holdings
+            </Link>
+          )}
         </div>
         <div className="flex items-center gap-4">
           {me?.user ? (

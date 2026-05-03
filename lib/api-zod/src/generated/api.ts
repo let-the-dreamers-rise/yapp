@@ -78,9 +78,18 @@ export const ListGroupsResponseItem = zod.object({
   memberCount: zod.number(),
   holderCount: zod.number(),
   priceUsd: zod.number(),
+  priceChange24h: zod
+    .number()
+    .describe("24h % change derived from volume \/ market cap"),
   marketCapUsd: zod.number(),
   volume24hUsd: zod.number(),
   lifetimeFeesUsd: zod.number(),
+  messageCount24h: zod
+    .number()
+    .optional()
+    .describe(
+      "Optional 24h message count, populated by list\/discovery endpoints",
+    ),
   lastRebalanceAt: zod.coerce.date().nullable(),
   createdById: zod.number(),
   createdAt: zod.coerce.date(),
@@ -148,9 +157,18 @@ export const GetGroupResponse = zod
     memberCount: zod.number(),
     holderCount: zod.number(),
     priceUsd: zod.number(),
+    priceChange24h: zod
+      .number()
+      .describe("24h % change derived from volume \/ market cap"),
     marketCapUsd: zod.number(),
     volume24hUsd: zod.number(),
     lifetimeFeesUsd: zod.number(),
+    messageCount24h: zod
+      .number()
+      .optional()
+      .describe(
+        "Optional 24h message count, populated by list\/discovery endpoints",
+      ),
     lastRebalanceAt: zod.coerce.date().nullable(),
     createdById: zod.number(),
     createdAt: zod.coerce.date(),
@@ -416,15 +434,98 @@ export const RebalanceGroupResponse = zod.object({
 });
 
 /**
+ * @summary Top earners across the protocol
+ */
+export const getLeaderboardQueryLimitDefault = 25;
+export const getLeaderboardQueryLimitMax = 100;
+
+export const GetLeaderboardQueryParams = zod.object({
+  limit: zod.coerce
+    .number()
+    .min(1)
+    .max(getLeaderboardQueryLimitMax)
+    .default(getLeaderboardQueryLimitDefault),
+});
+
+export const GetLeaderboardResponse = zod.object({
+  rows: zod.array(
+    zod.object({
+      user: zod.object({
+        id: zod.number(),
+        xHandle: zod.string(),
+        displayName: zod.string(),
+        avatarUrl: zod.string().nullable(),
+        walletAddress: zod.string().nullable(),
+        createdAt: zod.coerce.date(),
+      }),
+      totalLifetimeFeesUsd: zod.number(),
+      groupCount: zod.number(),
+      messageCount: zod.number(),
+      topGroup: zod.union([
+        zod.object({
+          id: zod.number(),
+          ticker: zod.string(),
+        }),
+        zod.null(),
+      ]),
+    }),
+  ),
+});
+
+/**
+ * @summary Groups the signed-in user holds, with bps and lifetime fees
+ */
+export const GetMyHoldingsResponse = zod.object({
+  totalLifetimeFeesUsd: zod.number(),
+  rows: zod.array(
+    zod.object({
+      group: zod.object({
+        id: zod.number(),
+        name: zod.string(),
+        ticker: zod.string(),
+        description: zod.string(),
+        imageUrl: zod.string().nullable(),
+        tokenMint: zod.string().nullable(),
+        status: zod.enum(["draft", "launching", "live"]),
+        memberCount: zod.number(),
+        holderCount: zod.number(),
+        priceUsd: zod.number(),
+        priceChange24h: zod
+          .number()
+          .describe("24h % change derived from volume \/ market cap"),
+        marketCapUsd: zod.number(),
+        volume24hUsd: zod.number(),
+        lifetimeFeesUsd: zod.number(),
+        messageCount24h: zod
+          .number()
+          .optional()
+          .describe(
+            "Optional 24h message count, populated by list\/discovery endpoints",
+          ),
+        lastRebalanceAt: zod.coerce.date().nullable(),
+        createdById: zod.number(),
+        createdAt: zod.coerce.date(),
+      }),
+      basisPoints: zod.number(),
+      role: zod.string(),
+      lifetimeFeesUsd: zod.number(),
+      joinedAt: zod.coerce.date(),
+    }),
+  ),
+});
+
+/**
  * @summary Global protocol stats (groups, volume, fees, members)
  */
 export const GetGlobalStatsResponse = zod.object({
   totalGroups: zod.number(),
   totalMembers: zod.number(),
   totalHolders: zod.number(),
+  totalMessages: zod.number(),
   totalVolumeUsd: zod.number(),
   totalFeesPaidUsd: zod.number(),
   protocolFeesUsd: zod.number(),
+  weeklyFeesRedistributedUsd: zod.number(),
   groupsLaunched24h: zod.number(),
   topGroups: zod.array(
     zod.object({
@@ -438,9 +539,18 @@ export const GetGlobalStatsResponse = zod.object({
       memberCount: zod.number(),
       holderCount: zod.number(),
       priceUsd: zod.number(),
+      priceChange24h: zod
+        .number()
+        .describe("24h % change derived from volume \/ market cap"),
       marketCapUsd: zod.number(),
       volume24hUsd: zod.number(),
       lifetimeFeesUsd: zod.number(),
+      messageCount24h: zod
+        .number()
+        .optional()
+        .describe(
+          "Optional 24h message count, populated by list\/discovery endpoints",
+        ),
       lastRebalanceAt: zod.coerce.date().nullable(),
       createdById: zod.number(),
       createdAt: zod.coerce.date(),
@@ -476,9 +586,18 @@ export const GetFeedResponseItem = zod.object({
     memberCount: zod.number(),
     holderCount: zod.number(),
     priceUsd: zod.number(),
+    priceChange24h: zod
+      .number()
+      .describe("24h % change derived from volume \/ market cap"),
     marketCapUsd: zod.number(),
     volume24hUsd: zod.number(),
     lifetimeFeesUsd: zod.number(),
+    messageCount24h: zod
+      .number()
+      .optional()
+      .describe(
+        "Optional 24h message count, populated by list\/discovery endpoints",
+      ),
     lastRebalanceAt: zod.coerce.date().nullable(),
     createdById: zod.number(),
     createdAt: zod.coerce.date(),

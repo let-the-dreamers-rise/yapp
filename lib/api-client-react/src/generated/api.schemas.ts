@@ -62,9 +62,13 @@ export interface Group {
   memberCount: number;
   holderCount: number;
   priceUsd: number;
+  /** 24h % change derived from volume / market cap */
+  priceChange24h: number;
   marketCapUsd: number;
   volume24hUsd: number;
   lifetimeFeesUsd: number;
+  /** Optional 24h message count, populated by list/discovery endpoints */
+  messageCount24h?: number;
   /** @nullable */
   lastRebalanceAt: string | null;
   createdById: number;
@@ -221,11 +225,43 @@ export interface GlobalStats {
   totalGroups: number;
   totalMembers: number;
   totalHolders: number;
+  totalMessages: number;
   totalVolumeUsd: number;
   totalFeesPaidUsd: number;
   protocolFeesUsd: number;
+  weeklyFeesRedistributedUsd: number;
   groupsLaunched24h: number;
   topGroups: Group[];
+}
+
+export type LeaderboardRowTopGroup = {
+  id: number;
+  ticker: string;
+} | null;
+
+export interface LeaderboardRow {
+  user: User;
+  totalLifetimeFeesUsd: number;
+  groupCount: number;
+  messageCount: number;
+  topGroup: LeaderboardRowTopGroup;
+}
+
+export interface Leaderboard {
+  rows: LeaderboardRow[];
+}
+
+export interface HoldingRow {
+  group: Group;
+  basisPoints: number;
+  role: string;
+  lifetimeFeesUsd: number;
+  joinedAt: string;
+}
+
+export interface MyHoldings {
+  totalLifetimeFeesUsd: number;
+  rows: HoldingRow[];
 }
 
 export type FeedItemKind = (typeof FeedItemKind)[keyof typeof FeedItemKind];
@@ -273,6 +309,14 @@ export type ListGroupMessagesParams = {
    */
   limit?: number;
   before?: number;
+};
+
+export type GetLeaderboardParams = {
+  /**
+   * @minimum 1
+   * @maximum 100
+   */
+  limit?: number;
 };
 
 export type GetFeedParams = {

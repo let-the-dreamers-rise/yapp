@@ -413,6 +413,47 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
 
+  /leaderboard:
+    get:
+      operationId: getLeaderboard
+      tags: [stats]
+      summary: Top earners across the protocol
+      parameters:
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 25
+            minimum: 1
+            maximum: 100
+      responses:
+        "200":
+          description: Leaderboard rows
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Leaderboard"
+
+  /me/holdings:
+    get:
+      operationId: getMyHoldings
+      tags: [auth]
+      summary: Groups the signed-in user holds, with bps and lifetime fees
+      responses:
+        "200":
+          description: Holdings
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MyHoldings"
+        "401":
+          description: Not signed in
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
   /stats/global:
     get:
       operationId: getGlobalStats
@@ -530,12 +571,18 @@ components:
           type: integer
         priceUsd:
           type: number
+        priceChange24h:
+          type: number
+          description: 24h % change derived from volume / market cap
         marketCapUsd:
           type: number
         volume24hUsd:
           type: number
         lifetimeFeesUsd:
           type: number
+        messageCount24h:
+          type: integer
+          description: Optional 24h message count, populated by list/discovery endpoints
         lastRebalanceAt:
           type: ["string", "null"]
           format: date-time
@@ -555,6 +602,7 @@ components:
         - memberCount
         - holderCount
         - priceUsd
+        - priceChange24h
         - marketCapUsd
         - volume24hUsd
         - lifetimeFeesUsd
@@ -824,11 +872,15 @@ components:
           type: integer
         totalHolders:
           type: integer
+        totalMessages:
+          type: integer
         totalVolumeUsd:
           type: number
         totalFeesPaidUsd:
           type: number
         protocolFeesUsd:
+          type: number
+        weeklyFeesRedistributedUsd:
           type: number
         groupsLaunched24h:
           type: integer
@@ -840,11 +892,70 @@ components:
         - totalGroups
         - totalMembers
         - totalHolders
+        - totalMessages
         - totalVolumeUsd
         - totalFeesPaidUsd
         - protocolFeesUsd
+        - weeklyFeesRedistributedUsd
         - groupsLaunched24h
         - topGroups
+
+    LeaderboardRow:
+      type: object
+      properties:
+        user:
+          $ref: "#/components/schemas/User"
+        totalLifetimeFeesUsd:
+          type: number
+        groupCount:
+          type: integer
+        messageCount:
+          type: integer
+        topGroup:
+          oneOf:
+            - type: object
+              properties:
+                id: { type: integer }
+                ticker: { type: string }
+              required: [id, ticker]
+            - type: "null"
+      required: [user, totalLifetimeFeesUsd, groupCount, messageCount, topGroup]
+
+    Leaderboard:
+      type: object
+      properties:
+        rows:
+          type: array
+          items:
+            $ref: "#/components/schemas/LeaderboardRow"
+      required: [rows]
+
+    HoldingRow:
+      type: object
+      properties:
+        group:
+          $ref: "#/components/schemas/Group"
+        basisPoints:
+          type: integer
+        role:
+          type: string
+        lifetimeFeesUsd:
+          type: number
+        joinedAt:
+          type: string
+          format: date-time
+      required: [group, basisPoints, role, lifetimeFeesUsd, joinedAt]
+
+    MyHoldings:
+      type: object
+      properties:
+        totalLifetimeFeesUsd:
+          type: number
+        rows:
+          type: array
+          items:
+            $ref: "#/components/schemas/HoldingRow"
+      required: [totalLifetimeFeesUsd, rows]
 
     FeedItem:
       type: object

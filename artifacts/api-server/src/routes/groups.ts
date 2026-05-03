@@ -29,7 +29,26 @@ async function attachMemberCount(groups: GroupRow[]) {
     .where(inArray(groupMembersTable.groupId, ids))
     .groupBy(groupMembersTable.groupId);
   const map = new Map(counts.map((c) => [c.groupId, Number(c.count)]));
-  return groups.map((g) => serializeGroup(g, map.get(g.id) ?? 0));
+
+  const since = new Date(Date.now() - 24 * 60 * 60 * 1000);
+  const msgCounts = await db
+    .select({
+      groupId: messagesTable.groupId,
+      count: sql<number>`count(*)::int`,
+    })
+    .from(messagesTable)
+    .where(
+      and(
+        inArray(messagesTable.groupId, ids),
+        sql`${messagesTable.createdAt} >= ${since}`,
+      ),
+    )
+    .groupBy(messagesTable.groupId);
+  const mmap = new Map(msgCounts.map((c) => [c.groupId, Number(c.count)]));
+
+  return groups.map((g) =>
+    serializeGroup(g, map.get(g.id) ?? 0, { messageCount24h: mmap.get(g.id) ?? 0 }),
+  );
 }
 
 router.get("/groups", async (req, res): Promise<void> => {

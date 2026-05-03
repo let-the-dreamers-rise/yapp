@@ -11,9 +11,11 @@ export interface GlobalStats {
   totalGroups: number;
   totalMembers: number;
   totalHolders: number;
+  totalMessages: number;
   totalVolumeUsd: number;
   totalFeesPaidUsd: number;
   protocolFeesUsd: number;
+  weeklyFeesRedistributedUsd: number;
   groupsLaunched24h: number;
   topGroups: Group[];
 }

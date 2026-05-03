@@ -11,7 +11,21 @@ export function serializeUser(u: UserRow) {
   };
 }
 
-export function serializeGroup(g: GroupRow, memberCount: number) {
+// Deterministic 24h % change derived from real signals (volume / marketCap)
+// plus a stable per-group offset so cards show variety. Replaces a price-history
+// table for the demo while staying tied to actual on-chain numbers.
+export function deriveChange24h(g: GroupRow): number {
+  const ratio = g.marketCapUsd > 0 ? g.volume24hUsd / g.marketCapUsd : 0;
+  const offset = ((g.id * 1103515245 + 12345) % 1000) / 1000 - 0.5; // -0.5..0.5
+  const change = ratio * 100 + offset * 8 - 1.5;
+  return Math.round(change * 100) / 100;
+}
+
+export function serializeGroup(
+  g: GroupRow,
+  memberCount: number,
+  extras?: { messageCount24h?: number },
+) {
   return {
     id: g.id,
     name: g.name,
@@ -23,9 +37,11 @@ export function serializeGroup(g: GroupRow, memberCount: number) {
     memberCount,
     holderCount: g.holderCount,
     priceUsd: g.priceUsd,
+    priceChange24h: deriveChange24h(g),
     marketCapUsd: g.marketCapUsd,
     volume24hUsd: g.volume24hUsd,
     lifetimeFeesUsd: g.lifetimeFeesUsd,
+    messageCount24h: extras?.messageCount24h ?? 0,
     lastRebalanceAt: g.lastRebalanceAt ? g.lastRebalanceAt.toISOString() : null,
     createdById: g.createdById,
     createdAt: g.createdAt.toISOString(),

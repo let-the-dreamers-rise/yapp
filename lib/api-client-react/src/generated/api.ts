@@ -22,16 +22,19 @@ import type {
   ErrorResponse,
   FeedItem,
   GetFeedParams,
+  GetLeaderboardParams,
   GlobalStats,
   Group,
   GroupDetail,
   GroupMember,
   HealthStatus,
+  Leaderboard,
   ListGroupMessagesParams,
   ListGroupsParams,
   LoginBody,
   MeResponse,
   Message,
+  MyHoldings,
   PostMessageBody,
   ReactBody,
   RebalanceResult,
@@ -1306,6 +1309,175 @@ export const useRebalanceGroup = <
 > => {
   return useMutation(getRebalanceGroupMutationOptions(options));
 };
+
+/**
+ * @summary Top earners across the protocol
+ */
+export const getGetLeaderboardUrl = (params?: GetLeaderboardParams) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : value.toString());
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/api/leaderboard?${stringifiedParams}`
+    : `/api/leaderboard`;
+};
+
+export const getLeaderboard = async (
+  params?: GetLeaderboardParams,
+  options?: RequestInit,
+): Promise<Leaderboard> => {
+  return customFetch<Leaderboard>(getGetLeaderboardUrl(params), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getGetLeaderboardQueryKey = (params?: GetLeaderboardParams) => {
+  return [`/api/leaderboard`, ...(params ? [params] : [])] as const;
+};
+
+export const getGetLeaderboardQueryOptions = <
+  TData = Awaited<ReturnType<typeof getLeaderboard>>,
+  TError = ErrorType<unknown>,
+>(
+  params?: GetLeaderboardParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getLeaderboard>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getGetLeaderboardQueryKey(params);
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof getLeaderboard>>> = ({
+    signal,
+  }) => getLeaderboard(params, { signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof getLeaderboard>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetLeaderboardQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getLeaderboard>>
+>;
+export type GetLeaderboardQueryError = ErrorType<unknown>;
+
+/**
+ * @summary Top earners across the protocol
+ */
+
+export function useGetLeaderboard<
+  TData = Awaited<ReturnType<typeof getLeaderboard>>,
+  TError = ErrorType<unknown>,
+>(
+  params?: GetLeaderboardParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getLeaderboard>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetLeaderboardQueryOptions(params, options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary Groups the signed-in user holds, with bps and lifetime fees
+ */
+export const getGetMyHoldingsUrl = () => {
+  return `/api/me/holdings`;
+};
+
+export const getMyHoldings = async (
+  options?: RequestInit,
+): Promise<MyHoldings> => {
+  return customFetch<MyHoldings>(getGetMyHoldingsUrl(), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getGetMyHoldingsQueryKey = () => {
+  return [`/api/me/holdings`] as const;
+};
+
+export const getGetMyHoldingsQueryOptions = <
+  TData = Awaited<ReturnType<typeof getMyHoldings>>,
+  TError = ErrorType<ErrorResponse>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof getMyHoldings>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getGetMyHoldingsQueryKey();
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof getMyHoldings>>> = ({
+    signal,
+  }) => getMyHoldings({ signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof getMyHoldings>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetMyHoldingsQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getMyHoldings>>
+>;
+export type GetMyHoldingsQueryError = ErrorType<ErrorResponse>;
+
+/**
+ * @summary Groups the signed-in user holds, with bps and lifetime fees
+ */
+
+export function useGetMyHoldings<
+  TData = Awaited<ReturnType<typeof getMyHoldings>>,
+  TError = ErrorType<ErrorResponse>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof getMyHoldings>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetMyHoldingsQueryOptions(options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
 
 /**
  * @summary Global protocol stats (groups, volume, fees, members)

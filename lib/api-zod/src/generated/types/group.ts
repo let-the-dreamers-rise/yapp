@@ -20,9 +20,13 @@ export interface Group {
   memberCount: number;
   holderCount: number;
   priceUsd: number;
+  /** 24h % change derived from volume / market cap */
+  priceChange24h: number;
   marketCapUsd: number;
   volume24hUsd: number;
   lifetimeFeesUsd: number;
+  /** Optional 24h message count, populated by list/discovery endpoints */
+  messageCount24h?: number;
   /** @nullable */
   lastRebalanceAt: Date | null;
   createdById: number;

@@ -11,6 +11,8 @@ import Groups from "@/pages/groups";
 import NewGroup from "@/pages/new-group";
 import GroupRoom from "@/pages/group-room";
 import Feed from "@/pages/feed";
+import Leaderboard from "@/pages/leaderboard";
+import MyHoldings from "@/pages/my-holdings";
 import NotFound from "@/pages/not-found";
 
 const queryClient = new QueryClient({
@@ -34,6 +36,8 @@ function Router() {
           <Route path="/groups/new" component={NewGroup} />
           <Route path="/groups/:id" component={GroupRoom} />
           <Route path="/feed" component={Feed} />
+          <Route path="/leaderboard" component={Leaderboard} />
+          <Route path="/me/holdings" component={MyHoldings} />
           <Route component={NotFound} />
         </Switch>
       </main>
