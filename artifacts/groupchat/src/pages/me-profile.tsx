@@ -11,6 +11,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ImageUploader } from "@/components/image-uploader";
+import { WalletLinkCard } from "@/components/wallet-link-card";
 import { Save, ArrowRight, ExternalLink } from "lucide-react";
 import { toast } from "sonner";
 
@@ -138,6 +139,13 @@ export default function MeProfile() {
             </div>
           </CardContent>
         </Card>
+
+        <div className="mb-4">
+          <div className="text-[10px] font-mono text-muted-foreground tracking-wider mb-2">
+            ON-CHAIN IDENTITY
+          </div>
+          <WalletLinkCard user={user} />
+        </div>
 
         <div className="flex items-center justify-end gap-2">
           <Button

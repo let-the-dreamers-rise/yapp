@@ -7,6 +7,7 @@ import {
   useGetLeaderboard,
   useGetGroupActivity,
   getGetGroupActivityQueryKey,
+  useGetMe,
 } from "@workspace/api-client-react";
 import type { ActivitySnapshot } from "@workspace/api-client-react";
 import { formatUsd, formatCompactUsd, formatNumber, formatBps } from "@/lib/format";
@@ -22,6 +23,8 @@ import {
   MessageSquare,
   Trophy,
   Shuffle,
+  ShieldCheck,
+  Sparkles,
 } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { GroupCard } from "@/components/group-card";
@@ -117,6 +120,8 @@ function LiveRebalanceCard({ activity }: { activity: ActivitySnapshot | undefine
 }
 
 export default function Home() {
+  const { data: me } = useGetMe();
+  const isSignedIn = !!me?.user;
   const { data: stats } = useGetGlobalStats({
     query: { queryKey: getGetGlobalStatsQueryKey(), refetchInterval: 10000 },
   });
@@ -185,19 +190,49 @@ export default function Home() {
             transition={{ delay: 0.3 }}
             className="flex flex-col sm:flex-row items-center justify-center gap-4"
           >
-            <Link href="/groups/new">
-              <Button
-                size="lg"
-                className="h-14 px-8 text-lg font-mono bg-primary text-primary-foreground hover:bg-primary/90 box-glow w-full sm:w-auto"
-              >
-                <Zap className="mr-2 h-5 w-5" /> Launch Coin
-              </Button>
-            </Link>
+            {isSignedIn ? (
+              <Link href="/groups/new">
+                <Button
+                  size="lg"
+                  className="h-14 px-8 text-lg font-mono bg-primary text-primary-foreground hover:bg-primary/90 box-glow w-full sm:w-auto"
+                >
+                  <Zap className="mr-2 h-5 w-5" /> Launch Coin
+                </Button>
+              </Link>
+            ) : (
+              <Link href="/login">
+                <Button
+                  size="lg"
+                  className="h-14 px-8 text-lg font-mono bg-primary text-primary-foreground hover:bg-primary/90 box-glow w-full sm:w-auto"
+                >
+                  <Sparkles className="mr-2 h-5 w-5" /> Connect with X
+                </Button>
+              </Link>
+            )}
             <Link href="/groups">
               <Button size="lg" variant="outline" className="h-14 px-8 text-lg font-mono w-full sm:w-auto">
                 Explore Markets <ArrowRight className="ml-2 h-4 w-4" />
               </Button>
             </Link>
+          </motion.div>
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            transition={{ delay: 0.4 }}
+            className="flex flex-wrap items-center justify-center gap-x-6 gap-y-2 pt-3 text-[11px] font-mono text-muted-foreground"
+          >
+            <span className="flex items-center gap-1.5">
+              <ShieldCheck className="h-3 w-3 text-primary" /> On-chain verified holders
+            </span>
+            <span className="flex items-center gap-1.5">
+              <Coins className="h-3 w-3 text-primary" /> Real Bags coin per group
+            </span>
+            <span className="flex items-center gap-1.5">
+              <Shuffle className="h-3 w-3 text-primary" /> Weekly auto-rebalance
+            </span>
+            <span className="flex items-center gap-1.5">
+              <Activity className="h-3 w-3 text-primary" /> 500 bps protocol fee
+            </span>
           </motion.div>
         </div>
       </section>
@@ -425,14 +460,25 @@ export default function Home() {
               Spin up a group coin in 30 seconds. Your Discord becomes a tradeable
               asset that pays your most active members every week.
             </p>
-            <Link href="/groups/new">
-              <Button
-                size="lg"
-                className="h-14 px-10 text-lg font-mono bg-primary text-primary-foreground hover:bg-primary/90 box-glow"
-              >
-                <Zap className="mr-2 h-5 w-5" /> Launch Your Coin
-              </Button>
-            </Link>
+            {isSignedIn ? (
+              <Link href="/groups/new">
+                <Button
+                  size="lg"
+                  className="h-14 px-10 text-lg font-mono bg-primary text-primary-foreground hover:bg-primary/90 box-glow"
+                >
+                  <Zap className="mr-2 h-5 w-5" /> Launch Your Coin
+                </Button>
+              </Link>
+            ) : (
+              <Link href="/login">
+                <Button
+                  size="lg"
+                  className="h-14 px-10 text-lg font-mono bg-primary text-primary-foreground hover:bg-primary/90 box-glow"
+                >
+                  <Sparkles className="mr-2 h-5 w-5" /> Connect with X to Launch
+                </Button>
+              </Link>
+            )}
           </CardContent>
         </Card>
       </section>

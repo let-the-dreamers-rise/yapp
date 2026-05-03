@@ -129,6 +129,7 @@ export function WalletLinkCard({ user }: { user: User }) {
           {linked ? (
             <>
               <Button
+                type="button"
                 onClick={onLink}
                 disabled={busy}
                 variant="outline"
@@ -138,6 +139,7 @@ export function WalletLinkCard({ user }: { user: User }) {
                 <Link2 className="mr-2 h-3 w-3" /> Re-link wallet
               </Button>
               <Button
+                type="button"
                 onClick={onUnlink}
                 disabled={busy}
                 variant="ghost"
@@ -149,6 +151,7 @@ export function WalletLinkCard({ user }: { user: User }) {
             </>
           ) : (
             <Button
+              type="button"
               onClick={onLink}
               disabled={busy}
               size="sm"

@@ -529,6 +529,24 @@ export default function GroupRoom() {
         )}
       </div>
 
+      {isMember && me?.user && !me.user.walletAddress && group.tokenMint && (
+        <div className="border-b border-primary/30 bg-primary/10">
+          <div className="px-3 md:px-4 py-1.5 flex items-center gap-2 text-[11px] font-mono">
+            <span className="text-primary truncate">
+              You&apos;re holding ${group.ticker} off-chain. Link your Solana wallet to verify holdings on-chain and receive royalties.
+            </span>
+            <Link href="/me/profile">
+              <button
+                type="button"
+                className="ml-auto px-2 py-0.5 rounded border border-primary/40 text-primary hover:bg-primary/20 transition-colors shrink-0"
+              >
+                Link wallet
+              </button>
+            </Link>
+          </div>
+        </div>
+      )}
+
       {/* MAIN GRID */}
       <div className="flex-1 flex flex-col md:flex-row min-h-0 overflow-hidden">
         {/* LEFT: HOLDERS — desktop only; mobile uses Sheet */}
