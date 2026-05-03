@@ -1099,7 +1099,8 @@ components:
         user:
           $ref: "#/components/schemas/User"
         content:
-          type: string
+          type: ["string", "null"]
+          description: Null when the requester is not a holder of this group's coin.
         tipTotalUsd:
           type: number
         reactionCount:

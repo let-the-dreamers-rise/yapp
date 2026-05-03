@@ -278,7 +278,11 @@ export interface Message {
   id: number;
   groupId: number;
   user: User;
-  content: string;
+  /**
+   * Null when the requester is not a holder of this group's coin.
+   * @nullable
+   */
+  content: string | null;
   tipTotalUsd: number;
   reactionCount: number;
   createdAt: string;

@@ -31,10 +31,7 @@ router.get("/groups/:id/messages", async (req, res): Promise<void> => {
     res.status(400).json({ error: "Invalid id" });
     return;
   }
-  if (!userId || !(await isGroupHolder(id, userId))) {
-    res.json([]);
-    return;
-  }
+  const isHolder = !!userId && (await isGroupHolder(id, userId));
   const parsed = ListGroupMessagesQueryParams.safeParse(req.query);
   if (!parsed.success) {
     res.status(400).json({ error: parsed.error.message });
@@ -55,7 +52,11 @@ router.get("/groups/:id/messages", async (req, res): Promise<void> => {
     .orderBy(desc(messagesTable.createdAt))
     .limit(limit);
 
-  res.json(rows.reverse().map((r) => serializeMessage(r.m, r.u)));
+  const serialized = rows.reverse().map((r) => serializeMessage(r.m, r.u));
+  // Non-holders get author + timestamp metadata only — content is null.
+  res.json(
+    isHolder ? serialized : serialized.map((m) => ({ ...m, content: null })),
+  );
 });
 
 router.post("/groups/:id/messages", async (req, res): Promise<void> => {

@@ -258,7 +258,12 @@ export const GetGroupResponse = zod
             walletLinkedAt: zod.coerce.date().nullable(),
             createdAt: zod.coerce.date(),
           }),
-          content: zod.string(),
+          content: zod
+            .string()
+            .nullable()
+            .describe(
+              "Null when the requester is not a holder of this group's coin.",
+            ),
           tipTotalUsd: zod.number(),
           reactionCount: zod.number(),
           createdAt: zod.coerce.date(),
@@ -360,7 +365,10 @@ export const ListGroupMessagesResponseItem = zod.object({
     walletLinkedAt: zod.coerce.date().nullable(),
     createdAt: zod.coerce.date(),
   }),
-  content: zod.string(),
+  content: zod
+    .string()
+    .nullable()
+    .describe("Null when the requester is not a holder of this group's coin."),
   tipTotalUsd: zod.number(),
   reactionCount: zod.number(),
   createdAt: zod.coerce.date(),
@@ -435,7 +443,10 @@ export const ReactToMessageResponse = zod.object({
     walletLinkedAt: zod.coerce.date().nullable(),
     createdAt: zod.coerce.date(),
   }),
-  content: zod.string(),
+  content: zod
+    .string()
+    .nullable()
+    .describe("Null when the requester is not a holder of this group's coin."),
   tipTotalUsd: zod.number(),
   reactionCount: zod.number(),
   createdAt: zod.coerce.date(),

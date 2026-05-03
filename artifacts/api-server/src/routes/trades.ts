@@ -450,51 +450,41 @@ router.post(
       return;
     }
 
-    const liveCapable =
-      BAGS_CONFIG.liveMode &&
-      !!ctx.user.walletAddress &&
-      !!ctx.group.tokenMint &&
-      !!recipient.walletAddress;
-
-    if (liveCapable) {
-      try {
-        const built = await liveBuildTipTx({
-          fromWallet: ctx.user.walletAddress!,
-          toWallet: recipient.walletAddress!,
-          tokenMint: ctx.group.tokenMint!,
-          amountTokens: parsed.data.amountTokens,
-        });
-        res.json({
-          mode: "live",
-          txBase64: built.txBase64,
-          amountTokens: parsed.data.amountTokens,
-          amountUsd: parsed.data.amountTokens * ctx.group.priceUsd,
-          recipient: recipient.xHandle,
-        });
-      } catch (err) {
-        req.log.error({ err }, "tip/build live failed");
-        res
-          .status(502)
-          .json({ error: `Live tip failed: ${(err as Error).message}` });
-      }
+    // Tips MUST move real tokens on-chain. We never record fake tips.
+    const blockReason = !BAGS_CONFIG.liveMode
+      ? "Tipping is disabled — Bags live mode is OFF on this server."
+      : !ctx.user.walletAddress
+      ? "Link a Solana wallet first — tips are real on-chain transfers."
+      : !ctx.group.tokenMint
+      ? "This group has no real token mint yet — tipping is unavailable."
+      : !recipient.walletAddress
+      ? `${recipient.xHandle} hasn't linked a payout wallet, so we can't route a real tip.`
+      : null;
+    if (blockReason) {
+      res.status(409).json({ error: blockReason });
       return;
     }
 
-    res.json({
-      mode: "demo",
-      txBase64: null,
-      demoSignature: randomBase58(88),
-      amountTokens: parsed.data.amountTokens,
-      amountUsd: parsed.data.amountTokens * ctx.group.priceUsd,
-      recipient: recipient.xHandle,
-      reason: !BAGS_CONFIG.liveMode
-        ? "Bags live mode is OFF — this is a simulated tip."
-        : !ctx.user.walletAddress
-        ? "You haven't linked a Solana wallet."
-        : !recipient.walletAddress
-        ? `${recipient.xHandle} hasn't linked a payout wallet.`
-        : "This group has no real token mint yet.",
-    });
+    try {
+      const built = await liveBuildTipTx({
+        fromWallet: ctx.user.walletAddress!,
+        toWallet: recipient.walletAddress!,
+        tokenMint: ctx.group.tokenMint!,
+        amountTokens: parsed.data.amountTokens,
+      });
+      res.json({
+        mode: "live",
+        txBase64: built.txBase64,
+        amountTokens: parsed.data.amountTokens,
+        amountUsd: parsed.data.amountTokens * ctx.group.priceUsd,
+        recipient: recipient.xHandle,
+      });
+    } catch (err) {
+      req.log.error({ err }, "tip/build live failed");
+      res
+        .status(502)
+        .json({ error: `Live tip failed: ${(err as Error).message}` });
+    }
   },
 );
 
@@ -540,36 +530,43 @@ router.post(
       return;
     }
 
-    const liveCapable =
-      BAGS_CONFIG.liveMode &&
-      !!ctx.user.walletAddress &&
-      !!ctx.group.tokenMint &&
-      !!recipient.walletAddress;
+    // Tips MUST move real tokens on-chain. We never record fake tips.
+    const blockReason = !BAGS_CONFIG.liveMode
+      ? "Tipping is disabled — Bags live mode is OFF on this server."
+      : !ctx.user.walletAddress
+      ? "Link a Solana wallet first — tips are real on-chain transfers."
+      : !ctx.group.tokenMint
+      ? "This group has no real token mint yet — tipping is unavailable."
+      : !recipient.walletAddress
+      ? `${recipient.xHandle} hasn't linked a payout wallet, so we can't route a real tip.`
+      : null;
+    if (blockReason) {
+      res.status(409).json({ error: blockReason });
+      return;
+    }
 
     let verifiedTokens = parsed.data.amountTokens;
 
-    if (liveCapable) {
-      const decimals = await getMintDecimals(ctx.group.tokenMint!);
-      const minRaw = BigInt(
-        Math.floor(parsed.data.amountTokens * Math.pow(10, decimals)),
-      );
-      const verified = await liveVerifySplTransfer({
-        sig: parsed.data.txSignature,
-        expectedSigner: ctx.user.walletAddress!,
-        expectedMint: ctx.group.tokenMint!,
-        expectedRecipient: recipient.walletAddress!,
-        minRawAmount: minRaw,
-      });
-      if (!verified.ok) {
-        res
-          .status(400)
-          .json({ error: verified.reason || "Tip transfer could not be verified." });
-        return;
-      }
-      // Use on-chain raw amount as the authoritative number (prevents inflation).
-      if (verified.rawAmount !== undefined) {
-        verifiedTokens = Number(verified.rawAmount) / Math.pow(10, decimals);
-      }
+    const decimals = await getMintDecimals(ctx.group.tokenMint!);
+    const minRaw = BigInt(
+      Math.floor(parsed.data.amountTokens * Math.pow(10, decimals)),
+    );
+    const verified = await liveVerifySplTransfer({
+      sig: parsed.data.txSignature,
+      expectedSigner: ctx.user.walletAddress!,
+      expectedMint: ctx.group.tokenMint!,
+      expectedRecipient: recipient.walletAddress!,
+      minRawAmount: minRaw,
+    });
+    if (!verified.ok) {
+      res
+        .status(400)
+        .json({ error: verified.reason || "Tip transfer could not be verified." });
+      return;
+    }
+    // Use on-chain raw amount as the authoritative number (prevents inflation).
+    if (verified.rawAmount !== undefined) {
+      verifiedTokens = Number(verified.rawAmount) / Math.pow(10, decimals);
     }
 
     const amountUsd = verifiedTokens * ctx.group.priceUsd;
@@ -600,11 +597,31 @@ router.post(
       })
       .where(eq(messagesTable.id, messageId));
 
+    // Lifetime fees: credit the recipient's member row and the group total so
+    // leaderboards and the group card reflect real on-chain tip volume.
+    await db
+      .update(groupMembersTable)
+      .set({
+        lifetimeFeesUsd: sql`${groupMembersTable.lifetimeFeesUsd} + ${amountUsd}`,
+      })
+      .where(
+        and(
+          eq(groupMembersTable.groupId, groupId),
+          eq(groupMembersTable.userId, msg.userId),
+        ),
+      );
+    await db
+      .update(groupsTable)
+      .set({
+        lifetimeFeesUsd: sql`${groupsTable.lifetimeFeesUsd} + ${amountUsd}`,
+      })
+      .where(eq(groupsTable.id, groupId));
+
     await recordFeedEvent({
       kind: "tip",
       groupId,
       actorId: userId,
-      summary: `${ctx.user.displayName} tipped ${verifiedTokens.toFixed(2)} $${ctx.group.ticker}${liveCapable ? "" : " (demo)"}`,
+      summary: `${ctx.user.displayName} tipped ${verifiedTokens.toFixed(2)} $${ctx.group.ticker}`,
       amountUsd,
     });
 
@@ -615,7 +632,7 @@ router.post(
       messageId,
     });
 
-    res.json({ mode: liveCapable ? "live" : "demo", tip: serialized });
+    res.json({ mode: "live", tip: serialized });
   },
 );
 

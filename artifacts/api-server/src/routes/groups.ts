@@ -14,6 +14,7 @@ import { serializeGroup, serializeMember, serializeMessage, serializeUser } from
 import { launchGroupCoin, BAGS_CONFIG } from "../lib/bags";
 import { computeWeeklyScores, startOfWeek } from "../lib/activity";
 import { recordFeedEvent } from "../lib/feed";
+import { reconcileIfStale } from "../lib/holder";
 
 const router: IRouter = Router();
 
@@ -207,6 +208,17 @@ router.get("/groups/:id", async (req, res): Promise<void> => {
     return;
   }
 
+  // Periodic reconciliation: if the viewer has a wallet and live mode is on,
+  // refresh their on-chain holder status (TTL-throttled) so the membership row
+  // reflects reality without spamming the RPC on every request.
+  const viewerId = req.session.userId;
+  if (viewerId) {
+    const [viewer] = await db.select().from(usersTable).where(eq(usersTable.id, viewerId));
+    if (viewer) {
+      await reconcileIfStale(group, viewer);
+    }
+  }
+
   const memberRows = await db
     .select({ m: groupMembersTable, u: usersTable })
     .from(groupMembersTable)
@@ -233,9 +245,11 @@ router.get("/groups/:id", async (req, res): Promise<void> => {
   const isMember =
     !!userId && memberRows.some((r) => r.u.id === userId);
 
-  // Token-gate: hide message bodies from non-holders. They still see member
-  // list, activity, and metadata so they can decide whether to buy in.
-  const safeMessages = isMember ? recentMessages : [];
+  // Token-gate: hide message bodies from non-holders, but keep author + time
+  // metadata so the preview pane can show recent activity and active count.
+  const safeMessages = isMember
+    ? recentMessages
+    : recentMessages.map((m) => ({ ...m, content: null }));
 
   res.json({
     ...serializeGroup(group, memberRows.length),

@@ -102,6 +102,35 @@ export async function reconcileGroupMembership(
   return { isHolder: balance > 0, onChainBalance: balance, mode: "live" };
 }
 
+/**
+ * Periodic-ish reconciliation: cheap in-memory TTL so a hot room doesn't hammer
+ * the RPC, but on-chain balance changes still propagate within RECONCILE_TTL_MS
+ * for active viewers. Use this anywhere a request reads holder state for the
+ * current viewer (e.g. GET /groups/:id, message reads). Manual SYNC and
+ * buy/sell confirm bypass the cache via reconcileGroupMembership directly.
+ */
+const RECONCILE_TTL_MS = 30_000;
+const lastReconciledAt = new Map<string, number>();
+
+export async function reconcileIfStale(
+  group: GroupRow,
+  user: UserRow,
+): Promise<ReconcileResult | null> {
+  if (!BAGS_CONFIG.liveMode || !group.tokenMint || !user.walletAddress) {
+    return null;
+  }
+  const key = `${group.id}:${user.id}`;
+  const last = lastReconciledAt.get(key) ?? 0;
+  if (Date.now() - last < RECONCILE_TTL_MS) return null;
+  lastReconciledAt.set(key, Date.now());
+  try {
+    return await reconcileGroupMembership(group, user);
+  } catch (err) {
+    logger.warn({ err, groupId: group.id, userId: user.id }, "reconcile (stale) failed");
+    return null;
+  }
+}
+
 export async function loadGroupAndUser(
   groupId: number,
   userId: number,
