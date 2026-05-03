@@ -1,8 +1,9 @@
 import { Router, type IRouter } from "express";
 import { and, eq } from "drizzle-orm";
-import { db, groupMembersTable, groupsTable, usersTable, feedEventsTable } from "@workspace/db";
+import { db, groupMembersTable, groupsTable, usersTable } from "@workspace/db";
 import { serializeMember } from "../lib/serialize";
 import { computeWeeklyScores, startOfWeek } from "../lib/activity";
+import { reconcileGroupMembership } from "../lib/holder";
 
 const router: IRouter = Router();
 
@@ -50,6 +51,11 @@ router.post("/groups/:id/join", async (req, res): Promise<void> => {
     return;
   }
 
+  // Membership is on-chain-derived: reconcile against the SPL balance and
+  // only return the row if the user actually holds the coin. Non-holders
+  // are routed to the buy flow — no more trust-me row inserts.
+  await reconcileGroupMembership(group, user);
+
   const [existing] = await db
     .select()
     .from(groupMembersTable)
@@ -60,35 +66,14 @@ router.post("/groups/:id/join", async (req, res): Promise<void> => {
       ),
     );
 
-  if (existing) {
-    res.json(serializeMember(existing, user, 0));
+  if (!existing) {
+    res.status(403).json({
+      error:
+        `You aren't a holder of $${group.ticker} yet. Buy in to unlock the room.`,
+    });
     return;
   }
-
-  const [member] = await db
-    .insert(groupMembersTable)
-    .values({
-      groupId,
-      userId,
-      basisPoints: 0,
-      lifetimeFeesUsd: 0,
-    })
-    .returning();
-  if (!member) {
-    res.status(500).json({ error: "Failed to join" });
-    return;
-  }
-
-  await db.insert(feedEventsTable).values({
-    groupId,
-    actorId: userId,
-    kind: "join",
-    summary: `${user.xHandle} bought into $${group.ticker}`,
-    amountUsd: null,
-  });
-
-  req.log.info({ userId, groupId }, "user joined group");
-  res.json(serializeMember(member, user, 0));
+  res.json(serializeMember(existing, user, 0));
 });
 
 export default router;

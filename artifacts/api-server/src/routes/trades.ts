@@ -22,7 +22,6 @@ import {
 import { reconcileGroupMembership, loadGroupAndUser } from "../lib/holder";
 import { recordFeedEvent } from "../lib/feed";
 import { broadcastToGroup } from "../lib/ws";
-import { computeWeeklyScores, startOfWeek } from "../lib/activity";
 
 const router: IRouter = Router();
 
@@ -657,9 +656,5 @@ router.post("/groups/:id/reconcile", async (req, res): Promise<void> => {
   const result = await reconcileGroupMembership(ctx.group, ctx.user);
   res.json(result);
 });
-
-// Suppress unused-import warning for computeWeeklyScores/startOfWeek used elsewhere
-void computeWeeklyScores;
-void startOfWeek;
 
 export default router;
