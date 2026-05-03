@@ -1,0 +1,17 @@
+kind = "video"
+previewPath = "/demo-video"
+title = "GROUPCHAT — Demo Video"
+version = "1.0.0"
+id = "demoVid_GROUPCHAT_001"
+
+[[services]]
+localPort = 8082
+name = "Demo Video"
+paths = ["/demo-video"]
+
+[services.env]
+PORT = "8082"
+BASE_PATH = "/demo-video/"
+
+[services.development]
+run = "pnpm --filter @workspace/demo-video run dev"
