@@ -459,8 +459,22 @@ export const GetLeaderboardResponse = zod.object({
         createdAt: zod.coerce.date(),
       }),
       totalLifetimeFeesUsd: zod.number(),
+      chatFeesUsd: zod
+        .number()
+        .describe("Lifetime fees attributable to chat-activity weighting"),
+      founderFeesUsd: zod
+        .number()
+        .describe("Lifetime fees attributable to base founder grant"),
+      chatActivityShare: zod
+        .number()
+        .describe(
+          "0..1 — share of recent group activity attributable to this user",
+        ),
       groupCount: zod.number(),
       messageCount: zod.number(),
+      sparkline7d: zod
+        .array(zod.number())
+        .describe("Daily message counts for the last 7 days (oldest first)"),
       topGroup: zod.union([
         zod.object({
           id: zod.number(),
@@ -507,6 +521,9 @@ export const GetMyHoldingsResponse = zod.object({
         createdAt: zod.coerce.date(),
       }),
       basisPoints: zod.number(),
+      projectedBasisPoints: zod.number(),
+      projectedDelta: zod.number(),
+      weeklyActivityScore: zod.number(),
       role: zod.string(),
       lifetimeFeesUsd: zod.number(),
       joinedAt: zod.coerce.date(),

@@ -11,7 +11,15 @@ import type { User } from "./user";
 export interface LeaderboardRow {
   user: User;
   totalLifetimeFeesUsd: number;
+  /** Lifetime fees attributable to chat-activity weighting */
+  chatFeesUsd: number;
+  /** Lifetime fees attributable to base founder grant */
+  founderFeesUsd: number;
+  /** 0..1 — share of recent group activity attributable to this user */
+  chatActivityShare: number;
   groupCount: number;
   messageCount: number;
+  /** Daily message counts for the last 7 days (oldest first) */
+  sparkline7d: number[];
   topGroup: LeaderboardRowTopGroup;
 }

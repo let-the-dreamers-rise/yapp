@@ -1,10 +1,12 @@
-import { useEffect, useState } from "react";
 import { Link } from "wouter";
 import {
   useGetGlobalStats,
+  getGetGlobalStatsQueryKey,
   useListGroups,
   useGetFeed,
   useGetLeaderboard,
+  useGetGroupActivity,
+  getGetGroupActivityQueryKey,
 } from "@workspace/api-client-react";
 import { formatUsd, formatCompactUsd, formatNumber, formatBps } from "@/lib/format";
 import { Button } from "@/components/ui/button";
@@ -23,36 +25,114 @@ import {
 import { motion, AnimatePresence } from "framer-motion";
 import { GroupCard } from "@/components/group-card";
 
-// Three illustrative members for the live rebalance demo. Numbers shift every
-// few seconds to show how the split tracks contribution.
-const DEMO_MEMBERS = [
-  { handle: "@vitalik", color: "text-primary" },
-  { handle: "@toly", color: "text-accent" },
-  { handle: "@sbf", color: "text-muted-foreground" },
-];
+const PALETTE = ["bg-primary", "bg-accent", "bg-blue-400", "bg-yellow-400", "bg-pink-400"];
 
-function useRotatingSplits() {
-  const presets: number[][] = [
-    [4200, 3300, 2000],
-    [5100, 2800, 1600],
-    [3700, 4100, 1700],
-    [4500, 3000, 2000],
-    [5800, 2400, 1300],
-  ];
-  const [idx, setIdx] = useState(0);
-  useEffect(() => {
-    const t = setInterval(() => setIdx((i) => (i + 1) % presets.length), 2800);
-    return () => clearInterval(t);
-  }, []);
-  return presets[idx]!;
+function LiveRebalanceCard({ groupId }: { groupId: number | null }) {
+  const { data: activity } = useGetGroupActivity(groupId ?? 0, {
+    query: {
+      queryKey: getGetGroupActivityQueryKey(groupId ?? 0),
+      enabled: !!groupId,
+      refetchInterval: 5000,
+    },
+  });
+  const rows = (activity?.rows ?? [])
+    .slice()
+    .sort((a, b) => b.projectedBasisPoints - a.projectedBasisPoints)
+    .slice(0, 4);
+
+  return (
+    <Card className="bg-card/60 backdrop-blur border-primary/30 box-glow">
+      <CardContent className="p-6">
+        <div className="flex items-center justify-between mb-4">
+          <div>
+            <div className="text-xs font-mono text-primary tracking-wider">
+              LIVE • from a real group
+            </div>
+            <div className="text-sm text-muted-foreground">
+              Projected royalty splits this week
+            </div>
+          </div>
+          <div className="flex items-center gap-1.5 text-xs font-mono text-primary">
+            <span className="w-2 h-2 rounded-full bg-primary animate-pulse-green" />
+            POLLING 5s
+          </div>
+        </div>
+        <div className="space-y-4">
+          {rows.length === 0 && (
+            <p className="text-sm text-muted-foreground font-mono">Loading split...</p>
+          )}
+          {rows.map((row, i) => {
+            const delta = row.delta;
+            return (
+              <div key={row.user.id}>
+                <div className="flex items-center justify-between mb-1.5 text-sm">
+                  <span className={`font-mono truncate pr-2 text-foreground`}>
+                    @{row.user.xHandle}
+                  </span>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <span
+                      className={`text-[10px] font-mono ${
+                        delta > 0
+                          ? "text-primary"
+                          : delta < 0
+                          ? "text-destructive"
+                          : "text-muted-foreground"
+                      }`}
+                    >
+                      {delta > 0 ? "+" : ""}
+                      {delta} bps
+                    </span>
+                    <AnimatePresence mode="wait">
+                      <motion.span
+                        key={row.projectedBasisPoints}
+                        initial={{ opacity: 0, y: -4 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        exit={{ opacity: 0, y: 4 }}
+                        className="font-mono font-bold text-foreground w-16 text-right"
+                      >
+                        {formatBps(row.projectedBasisPoints)}
+                      </motion.span>
+                    </AnimatePresence>
+                  </div>
+                </div>
+                <div className="h-2 bg-secondary rounded-full overflow-hidden">
+                  <motion.div
+                    className={`h-full rounded-full ${PALETTE[i % PALETTE.length]}`}
+                    initial={false}
+                    animate={{ width: `${(row.projectedBasisPoints / 10000) * 100}%` }}
+                    transition={{ duration: 1.2, ease: "easeInOut" }}
+                  />
+                </div>
+                <div className="flex items-center justify-between text-[10px] font-mono text-muted-foreground mt-1">
+                  <span>
+                    {row.messages} msgs · {row.reactionsReceived} reactors · ${row.tipsReceivedUsd.toFixed(2)} tipped
+                  </span>
+                  <span>score {row.score.toFixed(1)}</span>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+        <div className="mt-5 pt-4 border-t border-border/40 flex items-center justify-between text-xs font-mono">
+          <span className="text-muted-foreground">PROTOCOL FEE</span>
+          <span className="text-primary text-glow">500 BPS → GROUPCHAT</span>
+        </div>
+      </CardContent>
+    </Card>
+  );
 }
 
 export default function Home() {
-  const { data: stats } = useGetGlobalStats();
+  const { data: stats } = useGetGlobalStats({
+    query: { queryKey: getGetGlobalStatsQueryKey(), refetchInterval: 10000 },
+  });
   const { data: trendingGroups } = useListGroups({ filter: "trending", limit: 6 });
   const { data: feedItems } = useGetFeed({ limit: 6 });
   const { data: leaderboard } = useGetLeaderboard({ limit: 5 });
-  const splits = useRotatingSplits();
+  const { data: mineGroups } = useListGroups({ filter: "mine" });
+  const heldIds = new Set((mineGroups ?? []).map((g) => g.id));
+  const liveGroupId = trendingGroups?.[0]?.id ?? null;
+  const liveTicker = trendingGroups?.[0]?.ticker;
 
   return (
     <div className="flex flex-col gap-16 pb-24">
@@ -110,7 +190,7 @@ export default function Home() {
         </div>
       </section>
 
-      {/* Stats ticker */}
+      {/* Stats ticker — refetches every 10s */}
       <section className="container mx-auto px-4">
         <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
           {[
@@ -154,74 +234,28 @@ export default function Home() {
               on every group. No vote, no admin discretion — just the formula.
             </p>
             <div className="font-mono text-sm bg-card/50 border border-border/50 rounded-md p-4 text-muted-foreground space-y-1">
-              <div>score = √(messages) × 5</div>
+              <div>score = √(min(messages, 10/hr)) × 5</div>
               <div className="pl-12">+ distinctReactors × 1.0</div>
               <div className="pl-12">+ tipsReceivedUsd × 2.0</div>
               <div className="pt-2 text-foreground">
                 newBps = 0.7 × (score / totalScore) + 0.3 × (carry)
               </div>
+              <div className="pt-2 text-[11px]">
+                Anti-spam: only 10 msgs/hour count. Reactions de-dupe per reactor.
+              </div>
             </div>
           </div>
 
-          <Card className="bg-card/60 backdrop-blur border-primary/30 box-glow">
-            <CardContent className="p-6">
-              <div className="flex items-center justify-between mb-4">
-                <div>
-                  <div className="text-xs font-mono text-primary tracking-wider">$DEMO • LIVE</div>
-                  <div className="text-sm text-muted-foreground">Watch the split rebalance</div>
-                </div>
-                <div className="flex items-center gap-1.5 text-xs font-mono text-primary">
-                  <span className="w-2 h-2 rounded-full bg-primary animate-pulse-green" />
-                  REBALANCING
-                </div>
-              </div>
-              <div className="space-y-4">
-                {DEMO_MEMBERS.map((m, i) => {
-                  const bps = splits[i]!;
-                  return (
-                    <div key={m.handle}>
-                      <div className="flex items-center justify-between mb-1.5 text-sm">
-                        <span className={`font-mono ${m.color}`}>{m.handle}</span>
-                        <AnimatePresence mode="wait">
-                          <motion.span
-                            key={bps}
-                            initial={{ opacity: 0, y: -4 }}
-                            animate={{ opacity: 1, y: 0 }}
-                            exit={{ opacity: 0, y: 4 }}
-                            className="font-mono font-bold text-foreground"
-                          >
-                            {formatBps(bps)}
-                          </motion.span>
-                        </AnimatePresence>
-                      </div>
-                      <div className="h-2 bg-secondary rounded-full overflow-hidden">
-                        <motion.div
-                          className={`h-full rounded-full ${
-                            i === 0
-                              ? "bg-primary"
-                              : i === 1
-                              ? "bg-accent"
-                              : "bg-muted-foreground"
-                          }`}
-                          initial={{ width: 0 }}
-                          animate={{ width: `${(bps / 10000) * 100}%` }}
-                          transition={{ duration: 1.6, ease: "easeInOut" }}
-                        />
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-              <div className="mt-5 pt-4 border-t border-border/40 flex items-center justify-between text-xs font-mono">
-                <span className="text-muted-foreground">PROTOCOL FEE</span>
-                <span className="text-primary text-glow">500 BPS → GROUPCHAT</span>
-              </div>
-            </CardContent>
-          </Card>
+          <LiveRebalanceCard groupId={liveGroupId} />
         </div>
+        {liveTicker && (
+          <p className="text-xs font-mono text-muted-foreground text-right mt-2">
+            Showing $${liveTicker} → polled from /api/groups/{liveGroupId}/activity every 5s
+          </p>
+        )}
       </section>
 
-      {/* How it works */}
+      {/* How it works — concrete numbers */}
       <section className="container mx-auto px-4 max-w-6xl">
         <h2 className="text-2xl font-bold font-mono text-glow mb-6">HOW IT WORKS</h2>
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
@@ -229,17 +263,17 @@ export default function Home() {
             {
               n: "01",
               title: "Launch a coin in 30 seconds",
-              body: "We call Bags createTokenInfo + createFeeShareConfiguration with your founders' splits. The token lists immediately and the chat unlocks.",
+              body: "Bags createTokenInfo + createFeeShareConfiguration with your founders' splits. Initial split example: 4× founders at 2,375 bps each + 500 bps to GROUPCHAT = 10,000 bps.",
             },
             {
               n: "02",
-              title: "Holders chat. Tips ride the coin.",
-              body: "Only token holders can post. Tip a great take in $TICKER and it lands in their wallet. Reactions from distinct holders bump the author's score.",
+              title: "Send a message → score → bps",
+              body: "10 msgs/wk → √10×5 = 16 score. 5 distinct reactors → +5. $20 tips → +40. Total 61. If group total is 200, you get 0.7×(61/200) + 0.3×carry of the 9,500 member budget = ~285 new bps next rebalance.",
             },
             {
               n: "03",
               title: "Sunday 00:00 UTC: rebalance",
-              body: "We push new royalty splits on-chain. Lurkers fade, posters rise. The GROUPCHAT partner key always earns 500 BPS — that's how the protocol scales.",
+              body: "We push new royalty splits on-chain via Bags admin updateFeeShare. Lurkers fade, posters rise. The GROUPCHAT partner key always earns 500 BPS — that's how the protocol scales without per-launch fees.",
             },
           ].map((step) => (
             <Card key={step.n} className="bg-card/40 backdrop-blur border-border/50">
@@ -268,7 +302,7 @@ export default function Home() {
         </div>
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
           {trendingGroups?.slice(0, 6).map((g) => (
-            <GroupCard key={g.id} group={g} />
+            <GroupCard key={g.id} group={g} isHolder={heldIds.has(g.id)} />
           ))}
         </div>
       </section>
@@ -298,13 +332,12 @@ export default function Home() {
                     <span className="text-xs font-mono text-muted-foreground w-5">
                       #{i + 1}
                     </span>
-                    <div>
+                    <div className="min-w-0">
                       <div className="font-mono text-sm text-primary truncate">
                         @{row.user.xHandle}
                       </div>
                       <div className="text-[10px] text-muted-foreground">
-                        {row.groupCount} group{row.groupCount === 1 ? "" : "s"} ·{" "}
-                        {row.messageCount} msgs
+                        {row.groupCount} groups · {row.messageCount} msgs · {Math.round(row.chatActivityShare * 100)}% activity
                       </div>
                     </div>
                   </div>

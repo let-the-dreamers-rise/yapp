@@ -1,4 +1,4 @@
-import { and, eq, gte, sql } from "drizzle-orm";
+import { and, eq, gte, inArray, sql } from "drizzle-orm";
 import {
   db,
   groupMembersTable,
@@ -30,10 +30,10 @@ export interface ActivityScore {
   score: number;
 }
 
-// Scoring formula — kept simple and explainable in the UI:
-//   messageScore   = sqrt(messages) * 5         (anti-spam: 10 msgs = ~16, 100 msgs = ~50)
-//   reactionScore  = distinctReactors * 1.0     (cannot self-react via distinct users)
-//   tipScore       = tipsReceivedUsd * 2.0      (real economic signal weighted highest)
+// Anti-spam cap: only the first MESSAGES_PER_HOUR_CAP messages per user per
+// hour count toward score. Then sqrt(N) further dampens linear farming.
+export const MESSAGES_PER_HOUR_CAP = 10;
+
 export const SCORE_WEIGHTS = {
   messageMultiplier: 5,
   reactionMultiplier: 1.0,
@@ -55,7 +55,8 @@ export async function computeWeeklyScores(
   groupId: number,
   weekStart: Date,
 ): Promise<ActivityScore[]> {
-  const msgRows = await db
+  // Per-hour message counts so we can cap each hour's contribution.
+  const hourlyRows = await db
     .select({
       userId: messagesTable.userId,
       count: sql<number>`count(*)::int`,
@@ -67,7 +68,16 @@ export async function computeWeeklyScores(
         gte(messagesTable.createdAt, weekStart),
       ),
     )
-    .groupBy(messagesTable.userId);
+    .groupBy(
+      messagesTable.userId,
+      sql`date_trunc('hour', ${messagesTable.createdAt})`,
+    );
+
+  const cappedMsgByUser = new Map<number, number>();
+  for (const r of hourlyRows) {
+    const capped = Math.min(Number(r.count), MESSAGES_PER_HOUR_CAP);
+    cappedMsgByUser.set(r.userId, (cappedMsgByUser.get(r.userId) ?? 0) + capped);
+  }
 
   const tipRows = await db
     .select({
@@ -83,7 +93,6 @@ export async function computeWeeklyScores(
     )
     .groupBy(tipsTable.toUserId);
 
-  // Count DISTINCT reactors per message author — prevents one fan from inflating score.
   const reactionRows = await db
     .select({
       userId: messagesTable.userId,
@@ -103,23 +112,16 @@ export async function computeWeeklyScores(
   const ensure = (id: number) => {
     let row = map.get(id);
     if (!row) {
-      row = {
-        userId: id,
-        messages: 0,
-        tipsReceivedUsd: 0,
-        reactionsReceived: 0,
-        score: 0,
-      };
+      row = { userId: id, messages: 0, tipsReceivedUsd: 0, reactionsReceived: 0, score: 0 };
       map.set(id, row);
     }
     return row;
   };
 
-  for (const r of msgRows) ensure(r.userId).messages = Number(r.count);
+  for (const [userId, n] of cappedMsgByUser) ensure(userId).messages = n;
   for (const r of tipRows) ensure(r.userId).tipsReceivedUsd = Number(r.total);
   for (const r of reactionRows) ensure(r.userId).reactionsReceived = Number(r.count);
 
-  // ensure all current members appear (zero score baseline)
   const members = await db
     .select({ userId: groupMembersTable.userId })
     .from(groupMembersTable)
@@ -135,6 +137,107 @@ export async function computeWeeklyScores(
   }
 
   return [...map.values()];
+}
+
+// Batched version: computes weekly scores for many groups in 4 queries total
+// instead of 4 per group. Returns Map<groupId, ActivityScore[]>.
+export async function computeWeeklyScoresMany(
+  groupIds: number[],
+  weekStart: Date,
+): Promise<Map<number, ActivityScore[]>> {
+  const out = new Map<number, ActivityScore[]>();
+  if (groupIds.length === 0) return out;
+
+  const hourlyRows = await db
+    .select({
+      groupId: messagesTable.groupId,
+      userId: messagesTable.userId,
+      count: sql<number>`count(*)::int`,
+    })
+    .from(messagesTable)
+    .where(
+      and(
+        inArray(messagesTable.groupId, groupIds),
+        gte(messagesTable.createdAt, weekStart),
+      ),
+    )
+    .groupBy(
+      messagesTable.groupId,
+      messagesTable.userId,
+      sql`date_trunc('hour', ${messagesTable.createdAt})`,
+    );
+
+  const tipRows = await db
+    .select({
+      groupId: tipsTable.groupId,
+      userId: tipsTable.toUserId,
+      total: sql<number>`coalesce(sum(${tipsTable.amountUsd}),0)::float`,
+    })
+    .from(tipsTable)
+    .where(
+      and(
+        inArray(tipsTable.groupId, groupIds),
+        gte(tipsTable.createdAt, weekStart),
+      ),
+    )
+    .groupBy(tipsTable.groupId, tipsTable.toUserId);
+
+  const reactionRows = await db
+    .select({
+      groupId: messagesTable.groupId,
+      userId: messagesTable.userId,
+      count: sql<number>`count(distinct ${reactionsTable.userId})::int`,
+    })
+    .from(reactionsTable)
+    .innerJoin(messagesTable, eq(reactionsTable.messageId, messagesTable.id))
+    .where(
+      and(
+        inArray(messagesTable.groupId, groupIds),
+        gte(reactionsTable.createdAt, weekStart),
+      ),
+    )
+    .groupBy(messagesTable.groupId, messagesTable.userId);
+
+  const memberRows = await db
+    .select({
+      groupId: groupMembersTable.groupId,
+      userId: groupMembersTable.userId,
+    })
+    .from(groupMembersTable)
+    .where(inArray(groupMembersTable.groupId, groupIds));
+
+  for (const gid of groupIds) out.set(gid, []);
+  const ensureMap = new Map<string, ActivityScore>();
+  const ensure = (groupId: number, userId: number): ActivityScore => {
+    const k = `${groupId}:${userId}`;
+    let row = ensureMap.get(k);
+    if (!row) {
+      row = { userId, messages: 0, tipsReceivedUsd: 0, reactionsReceived: 0, score: 0 };
+      ensureMap.set(k, row);
+      out.get(groupId)!.push(row);
+    }
+    return row;
+  };
+
+  // Apply per-hour cap inline.
+  for (const r of hourlyRows) {
+    const capped = Math.min(Number(r.count), MESSAGES_PER_HOUR_CAP);
+    ensure(r.groupId, r.userId).messages += capped;
+  }
+  for (const r of tipRows) ensure(r.groupId, r.userId).tipsReceivedUsd = Number(r.total);
+  for (const r of reactionRows) ensure(r.groupId, r.userId).reactionsReceived = Number(r.count);
+  for (const m of memberRows) ensure(m.groupId, m.userId);
+
+  for (const arr of out.values()) {
+    for (const row of arr) {
+      row.score = computeUserScore({
+        messages: row.messages,
+        reactionsReceived: row.reactionsReceived,
+        tipsReceivedUsd: row.tipsReceivedUsd,
+      });
+    }
+  }
+  return out;
 }
 
 export function projectBasisPoints(

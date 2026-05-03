@@ -10,6 +10,9 @@ import type { Group } from "./group";
 export interface HoldingRow {
   group: Group;
   basisPoints: number;
+  projectedBasisPoints: number;
+  projectedDelta: number;
+  weeklyActivityScore: number;
   role: string;
   lifetimeFeesUsd: number;
   joinedAt: Date;

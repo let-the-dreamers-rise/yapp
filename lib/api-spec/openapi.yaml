@@ -907,10 +907,24 @@ components:
           $ref: "#/components/schemas/User"
         totalLifetimeFeesUsd:
           type: number
+        chatFeesUsd:
+          type: number
+          description: Lifetime fees attributable to chat-activity weighting
+        founderFeesUsd:
+          type: number
+          description: Lifetime fees attributable to base founder grant
+        chatActivityShare:
+          type: number
+          description: 0..1 — share of recent group activity attributable to this user
         groupCount:
           type: integer
         messageCount:
           type: integer
+        sparkline7d:
+          type: array
+          items:
+            type: integer
+          description: Daily message counts for the last 7 days (oldest first)
         topGroup:
           oneOf:
             - type: object
@@ -919,7 +933,16 @@ components:
                 ticker: { type: string }
               required: [id, ticker]
             - type: "null"
-      required: [user, totalLifetimeFeesUsd, groupCount, messageCount, topGroup]
+      required:
+        - user
+        - totalLifetimeFeesUsd
+        - chatFeesUsd
+        - founderFeesUsd
+        - chatActivityShare
+        - groupCount
+        - messageCount
+        - sparkline7d
+        - topGroup
 
     Leaderboard:
       type: object
@@ -937,6 +960,12 @@ components:
           $ref: "#/components/schemas/Group"
         basisPoints:
           type: integer
+        projectedBasisPoints:
+          type: integer
+        projectedDelta:
+          type: integer
+        weeklyActivityScore:
+          type: number
         role:
           type: string
         lifetimeFeesUsd:
@@ -944,7 +973,15 @@ components:
         joinedAt:
           type: string
           format: date-time
-      required: [group, basisPoints, role, lifetimeFeesUsd, joinedAt]
+      required:
+        - group
+        - basisPoints
+        - projectedBasisPoints
+        - projectedDelta
+        - weeklyActivityScore
+        - role
+        - lifetimeFeesUsd
+        - joinedAt
 
     MyHoldings:
       type: object

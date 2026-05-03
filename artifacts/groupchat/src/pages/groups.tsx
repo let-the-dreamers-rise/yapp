@@ -8,6 +8,8 @@ import { GroupCard } from "@/components/group-card";
 export default function Groups() {
   const [filter, setFilter] = useState<ListGroupsFilter>("trending");
   const { data: groups, isLoading } = useListGroups({ filter });
+  const { data: mineGroups } = useListGroups({ filter: "mine" });
+  const heldIds = new Set((mineGroups ?? []).map((g) => g.id));
 
   return (
     <div className="container mx-auto px-4 py-8 max-w-5xl">
@@ -58,7 +60,7 @@ export default function Groups() {
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
           {groups?.map((group) => (
-            <GroupCard key={group.id} group={group} />
+            <GroupCard key={group.id} group={group} isHolder={heldIds.has(group.id)} />
           ))}
         </div>
       )}
