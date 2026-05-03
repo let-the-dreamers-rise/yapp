@@ -98,7 +98,9 @@ function stripGatedFields<
     imageUrl: null,
     linkPreview: null,
     mentions: [],
-    parent: m.parent ? { id: m.parent.id, content: null } : null,
+    // Preserve parent author + id so reply chips render for non-holders;
+    // only the parent body content is gated.
+    parent: m.parent ? { ...m.parent, content: null } : null,
   } as T & { linkPreview: null; mentions: never[] };
 }
 
