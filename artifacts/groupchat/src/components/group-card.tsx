@@ -3,6 +3,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { formatCompactUsd } from "@/lib/format";
 import { Users, MessageSquare, TrendingUp, TrendingDown, ShieldCheck, Coins } from "lucide-react";
 import type { Group } from "@workspace/api-client-react";
+import { objectPathToUrl } from "@/lib/upload";
 
 export function GroupCard({
   group,
@@ -29,7 +30,7 @@ export function GroupCard({
           <div className="flex items-start gap-4 mb-4">
             <div className="w-14 h-14 rounded-full bg-secondary flex items-center justify-center font-mono font-bold text-xl border border-border group-hover:border-primary/50 transition-colors overflow-hidden shrink-0">
               {group.imageUrl ? (
-                <img src={group.imageUrl} alt={group.ticker} className="w-full h-full object-cover" />
+                <img src={objectPathToUrl(group.imageUrl) || group.imageUrl} alt={group.ticker} className="w-full h-full object-cover" />
               ) : (
                 group.ticker.slice(0, 2)
               )}

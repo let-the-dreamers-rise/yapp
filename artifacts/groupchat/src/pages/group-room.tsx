@@ -6,23 +6,29 @@ import {
   useListGroupMessages, getListGroupMessagesQueryKey,
   useGetGroupActivity, getGetGroupActivityQueryKey,
   usePostMessage, useReactToMessage, useRebalanceGroup,
+  useEditMessage, useDeleteMessage,
   useGetMe,
   useBuildBuy, useConfirmBuy,
   useBuildTip, useConfirmTip,
   useReconcileMembership,
 } from "@workspace/api-client-react";
+import type { Message } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
 import { formatUsd, formatCompactUsd, formatBps } from "@/lib/format";
-import { Send, Coins, TrendingUp, ArrowRight, AlertCircle, Activity, Users, Plus, ShieldCheck, Info, Lock, Eye } from "lucide-react";
+import { Send, Coins, TrendingUp, ArrowRight, AlertCircle, Activity, Users, Plus, ShieldCheck, Info, Lock, Eye, Image as ImageIcon, X, Reply, Loader2 } from "lucide-react";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { TxLifecycleDialog, useTxLifecycle } from "@/components/tx-lifecycle-dialog";
 import { BuySheet } from "@/components/buy-sell-sheet";
 import { detectWallet, signAndSendBase64Tx } from "@/lib/solana-wallet";
+import { MessageItem } from "@/components/message-item";
+import { AvatarDisplay } from "@/components/avatar-display";
+import { uploadFile, objectPathToUrl } from "@/lib/upload";
 
 export default function GroupRoom() {
   const { id } = useParams();
@@ -38,6 +44,8 @@ export default function GroupRoom() {
   const postMessage = usePostMessage();
   const reactToMessage = useReactToMessage();
   const rebalanceGroup = useRebalanceGroup();
+  const editMessage = useEditMessage();
+  const deleteMessage = useDeleteMessage();
   const buildBuy = useBuildBuy();
   const confirmBuy = useConfirmBuy();
   const buildTip = useBuildTip();
@@ -45,8 +53,15 @@ export default function GroupRoom() {
   const reconcile = useReconcileMembership();
 
   const [messageContent, setMessageContent] = useState("");
+  const [replyTo, setReplyTo] = useState<Message | null>(null);
+  const [pendingImage, setPendingImage] = useState<string | null>(null);
+  const [imageBusy, setImageBusy] = useState(false);
   const [buyOpen, setBuyOpen] = useState(false);
+  const [holdersOpen, setHoldersOpen] = useState(false);
+  const [activityOpen, setActivityOpen] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
   const wsRef = useRef<WebSocket | null>(null);
 
   const isMember = !!group?.isMember;
@@ -79,15 +94,65 @@ export default function GroupRoom() {
 
   const handlePostMessage = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!messageContent.trim() || !me?.user) return;
-    const content = messageContent;
+    if ((!messageContent.trim() && !pendingImage) || !me?.user) return;
+    const content = messageContent.trim() || (pendingImage ? "[image]" : "");
+    const imageUrl = pendingImage;
+    const parentId = replyTo?.id;
     setMessageContent("");
+    setPendingImage(null);
+    setReplyTo(null);
     try {
-      await postMessage.mutateAsync({ id: groupId, data: { content } });
+      await postMessage.mutateAsync({
+        id: groupId,
+        data: { content, imageUrl: imageUrl ?? null, parentId: parentId ?? null },
+      });
     } catch {
       toast.error("Failed to send message");
       setMessageContent(content);
+      setPendingImage(imageUrl);
     }
+  };
+
+  const handleEditMessage = async (messageId: number, content: string) => {
+    try {
+      await editMessage.mutateAsync({ messageId, data: { content } });
+    } catch {
+      toast.error("Failed to edit");
+    }
+  };
+
+  const handleDeleteMessage = async (messageId: number) => {
+    if (!confirm("Delete this message?")) return;
+    try {
+      await deleteMessage.mutateAsync({ messageId });
+    } catch {
+      toast.error("Failed to delete");
+    }
+  };
+
+  const handlePickImage = async (file: File) => {
+    if (!file.type.startsWith("image/")) {
+      toast.error("Pick an image file");
+      return;
+    }
+    setImageBusy(true);
+    try {
+      const url = await uploadFile(file);
+      setPendingImage(url);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Upload failed");
+    } finally {
+      setImageBusy(false);
+    }
+  };
+
+  const startReply = (m: Message) => {
+    setReplyTo(m);
+    inputRef.current?.focus();
+  };
+
+  const jumpToParent = (id: number) => {
+    document.getElementById(`msg-${id}`)?.scrollIntoView({ behavior: "smooth", block: "center" });
   };
 
   const runSwapFlow = async (
@@ -251,6 +316,73 @@ export default function GroupRoom() {
           <Stat label="24H VOL" value={formatCompactUsd(group.volume24hUsd)} />
           <Stat label="LIFE FEES" value={formatCompactUsd(group.lifetimeFeesUsd)} accentClass="text-accent" />
         </div>
+        <div className="flex md:hidden items-center gap-1">
+          <Sheet open={holdersOpen} onOpenChange={setHoldersOpen}>
+            <SheetTrigger asChild>
+              <Button size="sm" variant="outline" className="font-mono text-[10px] px-2">
+                <Users className="h-3 w-3 mr-1" /> {members?.length || 0}
+              </Button>
+            </SheetTrigger>
+            <SheetContent side="left" className="p-0 w-72 bg-card border-border/50">
+              <div className="p-4 border-b border-border/50">
+                <h3 className="font-mono text-xs font-bold text-glow flex items-center gap-2">
+                  <Users className="h-3 w-3" /> HOLDERS · {members?.length || 0}
+                </h3>
+              </div>
+              <div className="overflow-y-auto p-3 space-y-2">
+                {members?.sort((a, b) => b.basisPoints - a.basisPoints).map((m) => (
+                  <Link key={m.id} href={`/u/${m.user.xHandle}`}>
+                    <div className="flex items-center gap-2 p-2 rounded hover:bg-secondary/40 cursor-pointer">
+                      <AvatarDisplay user={m.user} size={28} />
+                      <div className="flex-1 min-w-0">
+                        <div className="text-xs font-mono truncate">@{m.user.xHandle}</div>
+                        <div className="text-[10px] text-muted-foreground font-mono">
+                          {formatBps(m.basisPoints)} · {formatCompactUsd(m.lifetimeFeesUsd)}
+                        </div>
+                      </div>
+                    </div>
+                  </Link>
+                ))}
+              </div>
+            </SheetContent>
+          </Sheet>
+          <Sheet open={activityOpen} onOpenChange={setActivityOpen}>
+            <SheetTrigger asChild>
+              <Button size="sm" variant="outline" className="font-mono text-[10px] px-2">
+                <Activity className="h-3 w-3 mr-1" /> ACT
+              </Button>
+            </SheetTrigger>
+            <SheetContent side="right" className="p-0 w-80 bg-card border-border/50 overflow-y-auto">
+              <div className="p-4 border-b border-border/50">
+                <h3 className="font-mono text-xs font-bold text-glow flex items-center gap-2">
+                  <Activity className="h-3 w-3 text-accent" /> WEEKLY SCORE
+                </h3>
+              </div>
+              <div className="p-3 space-y-2">
+                {activity?.rows.slice(0, 12).map((row) => (
+                  <div key={row.user.id} className="flex flex-col gap-1">
+                    <div className="flex justify-between text-xs font-mono">
+                      <span className="font-bold truncate pr-2">@{row.user.xHandle}</span>
+                      <span className="text-muted-foreground">{row.score} PTS</span>
+                    </div>
+                    <div className="flex items-center gap-2 text-[10px] font-mono text-muted-foreground">
+                      <span>{formatBps(row.currentBasisPoints)}</span>
+                      <ArrowRight className="h-3 w-3" />
+                      <span className={row.delta > 0 ? "text-primary" : row.delta < 0 ? "text-destructive" : ""}>
+                        {formatBps(row.projectedBasisPoints)}
+                      </span>
+                      {row.delta !== 0 && (
+                        <span className={row.delta > 0 ? "text-primary" : "text-destructive"}>
+                          {row.delta > 0 ? "+" : ""}{row.delta}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </SheetContent>
+          </Sheet>
+        </div>
         {!isMember && me?.user && (
           <Button
             onClick={() => setBuyOpen(true)}
@@ -277,8 +409,8 @@ export default function GroupRoom() {
 
       {/* MAIN GRID */}
       <div className="flex-1 flex flex-col md:flex-row min-h-0 overflow-hidden">
-        {/* LEFT: HOLDERS */}
-        <aside className="w-full md:w-60 lg:w-72 border-r border-border/50 bg-card/20 flex flex-col min-h-0">
+        {/* LEFT: HOLDERS — desktop only; mobile uses Sheet */}
+        <aside className="hidden md:flex w-60 lg:w-72 border-r border-border/50 bg-card/20 flex-col min-h-0">
           <div className="p-4 border-b border-border/50 shrink-0">
             <h3 className="font-mono text-[10px] font-bold text-muted-foreground flex items-center gap-2">
               <Users className="h-3 w-3" /> HOLDERS · {members?.length || 0}
@@ -286,18 +418,18 @@ export default function GroupRoom() {
           </div>
           <div className="flex-1 overflow-y-auto p-3 space-y-2">
             {members?.sort((a,b) => b.basisPoints - a.basisPoints).map(member => (
-              <div key={member.id} className="flex items-center gap-2 p-2 rounded hover:bg-card/50 transition-colors">
-                <div className="w-7 h-7 rounded-full bg-secondary border border-border/50 flex items-center justify-center text-[10px] font-mono shrink-0">
-                  {member.user.xHandle.slice(0, 2).toUpperCase()}
-                </div>
-                <div className="flex-1 min-w-0">
-                  <div className="text-xs font-mono truncate">{member.user.xHandle}</div>
-                  <div className="text-[10px] text-muted-foreground flex gap-2 font-mono">
-                    <span className="text-primary">{formatBps(member.basisPoints)}</span>
-                    <span className="truncate">{formatCompactUsd(member.lifetimeFeesUsd)}</span>
+              <Link key={member.id} href={`/u/${member.user.xHandle}`}>
+                <div className="flex items-center gap-2 p-2 rounded hover:bg-card/50 transition-colors cursor-pointer">
+                  <AvatarDisplay user={member.user} size={28} />
+                  <div className="flex-1 min-w-0">
+                    <div className="text-xs font-mono truncate">@{member.user.xHandle}</div>
+                    <div className="text-[10px] text-muted-foreground flex gap-2 font-mono">
+                      <span className="text-primary">{formatBps(member.basisPoints)}</span>
+                      <span className="truncate">{formatCompactUsd(member.lifetimeFeesUsd)}</span>
+                    </div>
                   </div>
                 </div>
-              </div>
+              </Link>
             ))}
           </div>
           <div className="p-3 border-t border-border/50 bg-background/40 shrink-0">
@@ -322,58 +454,42 @@ export default function GroupRoom() {
           ) : (
             <>
               <div className="flex-1 overflow-y-auto px-4 md:px-6 py-4 space-y-5 z-10">
-                {messages?.map(msg => (
-                  <div key={msg.id} className="flex gap-3 group/msg">
-                    <div className="w-9 h-9 rounded-full bg-secondary shrink-0 border border-border/50 flex items-center justify-center font-mono text-xs">
-                      {msg.user.xHandle.slice(0, 2).toUpperCase()}
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-baseline gap-2 mb-0.5">
-                        <span className="font-bold font-mono text-sm text-glow-accent">{msg.user.xHandle}</span>
-                        <span className="text-[10px] text-muted-foreground font-mono">
-                          {new Date(msg.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                        </span>
-                        {msg.tipTotalUsd > 0 && (
-                          <Badge className="h-5 font-mono text-[10px] bg-yellow-500/10 text-yellow-400 border-yellow-500/30 px-1.5">
-                            <Coins className="h-2.5 w-2.5 mr-0.5" /> +{formatUsd(msg.tipTotalUsd)}
-                          </Badge>
-                        )}
-                      </div>
-                      <div className="text-sm text-foreground/95 whitespace-pre-wrap leading-relaxed break-words">
-                        {msg.content}
-                      </div>
-                      {msg.reactionCount > 0 && (
-                        <div className="mt-1.5 flex gap-1">
-                          <span className="text-[10px] font-mono bg-card/60 border border-border/40 rounded px-1.5 py-0.5 text-accent">
-                            {msg.reactionCount} reactions
-                          </span>
+                {!messages ? (
+                  <div className="space-y-4">
+                    {[0, 1, 2, 3].map((i) => (
+                      <div key={i} className="flex gap-3 animate-pulse">
+                        <div className="w-9 h-9 rounded-full bg-card/60" />
+                        <div className="flex-1 space-y-2">
+                          <div className="h-3 w-24 bg-card/60 rounded" />
+                          <div className="h-3 w-3/4 bg-card/60 rounded" />
                         </div>
-                      )}
-                      <div className="mt-1.5 flex items-center gap-1 opacity-0 group-hover/msg:opacity-100 transition-opacity">
-                        <Button
-                          variant="ghost" size="sm"
-                          className="h-6 px-2 text-[10px] font-mono hover:bg-primary/15 hover:text-primary"
-                          onClick={() => handleTip(msg.id)}
-                          disabled={!isMember}
-                          title={!isMember ? `Hold $${group.ticker} to tip` : `Tip 100 $${group.ticker}`}
-                        >
-                          <Coins className="h-3 w-3 mr-1" /> TIP
-                        </Button>
-                        {["fire", "rocket", "100"].map(e => (
-                          <Button
-                            key={e}
-                            variant="ghost" size="sm"
-                            className="h-6 px-2 text-[10px] font-mono hover:bg-accent/15 hover:text-accent"
-                            onClick={() => handleReact(msg.id, e)}
-                            disabled={!isMember}
-                          >
-                            {e}
-                          </Button>
-                        ))}
                       </div>
+                    ))}
+                  </div>
+                ) : messages.length === 0 ? (
+                  <div className="flex flex-col items-center justify-center py-16 text-center">
+                    <div className="font-mono text-sm text-muted-foreground mb-2">No transmissions yet.</div>
+                    <div className="font-mono text-xs text-primary/70">
+                      Be the first to broadcast to ${group.ticker} holders.
                     </div>
                   </div>
-                ))}
+                ) : (
+                  messages.map((msg) => (
+                    <MessageItem
+                      key={msg.id}
+                      msg={msg}
+                      isMember={isMember}
+                      ticker={group.ticker}
+                      isMine={!!me?.user && msg.user.id === me.user.id}
+                      onTip={handleTip}
+                      onReact={handleReact}
+                      onReply={startReply}
+                      onEdit={handleEditMessage}
+                      onDelete={handleDeleteMessage}
+                      onJumpToParent={jumpToParent}
+                    />
+                  ))
+                )}
                 <div ref={messagesEndRef} />
               </div>
 
@@ -385,23 +501,89 @@ export default function GroupRoom() {
                     </div>
                   </Link>
                 ) : (
-                  <form onSubmit={handlePostMessage} className="flex gap-2">
-                    <Input
-                      value={messageContent}
-                      onChange={e => setMessageContent(e.target.value)}
-                      placeholder={`Broadcast to $${group.ticker} holders...`}
-                      className="flex-1 bg-card/50 border-primary/30 focus-visible:ring-primary/50 font-mono"
-                      disabled={postMessage.isPending}
-                      maxLength={500}
-                    />
-                    <Button
-                      type="submit" size="icon"
-                      className="bg-primary text-primary-foreground hover:bg-primary/90 shrink-0 box-glow"
-                      disabled={postMessage.isPending || !messageContent.trim()}
-                    >
-                      <Send className="h-4 w-4" />
-                    </Button>
-                  </form>
+                  <div className="space-y-2">
+                    {replyTo && (
+                      <div className="flex items-center gap-2 text-xs bg-primary/10 border border-primary/30 rounded px-2 py-1">
+                        <Reply className="h-3 w-3 text-primary shrink-0" />
+                        <span className="font-mono text-primary shrink-0">@{replyTo.user.xHandle}</span>
+                        <span className="text-muted-foreground truncate flex-1">
+                          {replyTo.content || "[image]"}
+                        </span>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          className="h-6 w-6 p-0 shrink-0"
+                          onClick={() => setReplyTo(null)}
+                        >
+                          <X className="h-3 w-3" />
+                        </Button>
+                      </div>
+                    )}
+                    {pendingImage && (
+                      <div className="flex items-center gap-2 text-xs bg-card/60 border border-border/40 rounded px-2 py-1">
+                        <img
+                          src={objectPathToUrl(pendingImage) || pendingImage}
+                          alt=""
+                          className="h-10 w-10 object-cover rounded"
+                        />
+                        <span className="text-muted-foreground flex-1 font-mono">Image attached</span>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          className="h-6 w-6 p-0"
+                          onClick={() => setPendingImage(null)}
+                        >
+                          <X className="h-3 w-3" />
+                        </Button>
+                      </div>
+                    )}
+                    <form onSubmit={handlePostMessage} className="flex gap-2">
+                      <input
+                        ref={fileInputRef}
+                        type="file"
+                        accept="image/*"
+                        className="hidden"
+                        onChange={(e) => {
+                          const f = e.target.files?.[0];
+                          e.target.value = "";
+                          if (f) void handlePickImage(f);
+                        }}
+                      />
+                      <Button
+                        type="button"
+                        size="icon"
+                        variant="ghost"
+                        className="shrink-0 text-muted-foreground hover:text-primary"
+                        onClick={() => fileInputRef.current?.click()}
+                        disabled={!isMember || imageBusy}
+                        title={!isMember ? `Hold $${group.ticker} to attach` : "Attach image"}
+                      >
+                        {imageBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : <ImageIcon className="h-4 w-4" />}
+                      </Button>
+                      <Input
+                        ref={inputRef}
+                        value={messageContent}
+                        onChange={e => setMessageContent(e.target.value)}
+                        placeholder={
+                          replyTo
+                            ? `Reply to @${replyTo.user.xHandle}...`
+                            : `Broadcast to $${group.ticker} holders... (use @handle to mention)`
+                        }
+                        className="flex-1 bg-card/50 border-primary/30 focus-visible:ring-primary/50 font-mono"
+                        disabled={postMessage.isPending}
+                        maxLength={2000}
+                      />
+                      <Button
+                        type="submit" size="icon"
+                        className="bg-primary text-primary-foreground hover:bg-primary/90 shrink-0 box-glow"
+                        disabled={postMessage.isPending || (!messageContent.trim() && !pendingImage)}
+                      >
+                        <Send className="h-4 w-4" />
+                      </Button>
+                    </form>
+                  </div>
                 )}
               </div>
             </>

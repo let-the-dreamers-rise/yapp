@@ -7,6 +7,11 @@ import messagesRouter from "./messages";
 import activityRouter from "./activity";
 import statsRouter from "./stats";
 import tradesRouter from "./trades";
+import storageRouter from "./storage";
+import notificationsRouter from "./notifications";
+import searchRouter from "./search";
+import profileRouter from "./profile";
+import devRouter from "./dev";
 
 const router: IRouter = Router();
 
@@ -18,5 +23,10 @@ router.use(messagesRouter);
 router.use(activityRouter);
 router.use(statsRouter);
 router.use(tradesRouter);
+router.use(storageRouter);
+router.use(notificationsRouter);
+router.use(searchRouter);
+router.use(profileRouter);
+router.use(devRouter);
 
 export default router;

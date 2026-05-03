@@ -12,6 +12,7 @@ import { z } from "zod";
 import { Form, FormControl, FormField, FormItem, FormMessage, FormDescription } from "@/components/ui/form";
 import { Zap, Plus, Trash2, AlertTriangle } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { ImageUploader } from "@/components/image-uploader";
 
 const memberSchema = z.object({
   xHandle: z.string().min(1, "Required").max(32),
@@ -23,7 +24,7 @@ const launchSchema = z.object({
   name: z.string().min(1, "Name is required").max(32),
   ticker: z.string().min(1, "Ticker is required").max(10),
   description: z.string().min(1, "Description is required").max(280),
-  imageUrl: z.string().url().optional().or(z.literal("")),
+  imageUrl: z.string().optional().or(z.literal("")),
   members: z.array(memberSchema).min(1).max(20),
 }).refine(data => {
   const totalBps = data.members.reduce((sum, m) => sum + m.basisPoints, 0);
@@ -163,9 +164,13 @@ export default function NewGroup() {
                 name="imageUrl"
                 render={({ field }) => (
                   <FormItem>
-                    <Label className="font-mono text-xs text-muted-foreground">IMAGE URL (OPTIONAL)</Label>
+                    <Label className="font-mono text-xs text-muted-foreground">GROUP IMAGE (OPTIONAL)</Label>
                     <FormControl>
-                      <Input placeholder="https://..." className="bg-background/50 font-mono text-sm" {...field} />
+                      <ImageUploader
+                        value={field.value || null}
+                        onChange={(v) => field.onChange(v || "")}
+                        label="Upload"
+                      />
                     </FormControl>
                     <FormMessage />
                   </FormItem>

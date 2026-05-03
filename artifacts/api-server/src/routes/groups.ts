@@ -239,7 +239,10 @@ router.get("/groups/:id", async (req, res): Promise<void> => {
     .where(eq(messagesTable.groupId, id))
     .orderBy(desc(messagesTable.createdAt))
     .limit(50);
-  const recentMessages = recentRows.reverse().map((r) => serializeMessage(r.m, r.u));
+  const recentMessages = recentRows
+    .reverse()
+    .filter((r) => !r.m.deletedAt)
+    .map((r) => serializeMessage(r.m, r.u));
 
   const userId = req.session.userId;
   const isMember =

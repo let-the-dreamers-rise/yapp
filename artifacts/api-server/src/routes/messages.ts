@@ -1,5 +1,5 @@
 import { Router, type IRouter } from "express";
-import { and, desc, eq, lt, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, lt, sql } from "drizzle-orm";
 import {
   db,
   groupsTable,
@@ -15,13 +15,70 @@ import {
   ReactToMessageBody,
   ListGroupMessagesQueryParams,
 } from "@workspace/api-zod";
-import { serializeMessage, serializeTip } from "../lib/serialize";
+import { serializeMessage, serializeTip, serializeUser } from "../lib/serialize";
 import { sendTip } from "../lib/bags";
 import { recordFeedEvent } from "../lib/feed";
 import { broadcastToGroup } from "../lib/ws";
 import { isGroupHolder } from "../lib/holder";
+import { createNotification, parseAndCreateMentions } from "../lib/notifications";
 
 const router: IRouter = Router();
+
+async function hydrateMessages(rows: { m: typeof messagesTable.$inferSelect; u: typeof usersTable.$inferSelect }[]) {
+  if (rows.length === 0) return [];
+  // Build parent + mention user maps
+  const parentIds = Array.from(new Set(rows.map((r) => r.m.parentId).filter((v): v is number => v != null)));
+  const mentionIds = Array.from(
+    new Set(rows.flatMap((r) => (Array.isArray(r.m.mentionedUserIds) ? r.m.mentionedUserIds : []))),
+  );
+  const parentMessages = parentIds.length
+    ? await db.select().from(messagesTable).where(inArray(messagesTable.id, parentIds))
+    : [];
+  const allUserIds = Array.from(
+    new Set([
+      ...mentionIds,
+      ...parentMessages.map((m) => m.userId),
+    ]),
+  );
+  const extraUsers = allUserIds.length
+    ? await db.select().from(usersTable).where(inArray(usersTable.id, allUserIds))
+    : [];
+  const userMap = new Map([...extraUsers, ...rows.map((r) => r.u)].map((u) => [u.id, u]));
+  const parentMap = new Map(parentMessages.map((m) => [m.id, m]));
+
+  return rows.map((r) => {
+    const base = serializeMessage(r.m, r.u);
+    const parent = r.m.parentId != null ? parentMap.get(r.m.parentId) : undefined;
+    const parentUser = parent ? userMap.get(parent.userId) : undefined;
+    return {
+      ...base,
+      parent:
+        parent && parentUser
+          ? {
+              id: parent.id,
+              user: serializeUser(parentUser),
+              content: parent.deletedAt ? null : parent.content.slice(0, 200),
+              deletedAt: parent.deletedAt ? parent.deletedAt.toISOString() : null,
+            }
+          : null,
+      mentions: (Array.isArray(r.m.mentionedUserIds) ? r.m.mentionedUserIds : [])
+        .map((id) => userMap.get(id))
+        .filter((u): u is typeof usersTable.$inferSelect => !!u)
+        .map(serializeUser),
+    };
+  });
+}
+
+function stripGatedFields<T extends { content: string | null; imageUrl: string | null; parent: { content: string | null } | null }>(
+  m: T,
+): T {
+  return {
+    ...m,
+    content: null,
+    imageUrl: null,
+    parent: m.parent ? { ...m.parent, content: null } : null,
+  };
+}
 
 router.get("/groups/:id/messages", async (req, res): Promise<void> => {
   const userId = req.session.userId;
@@ -52,11 +109,8 @@ router.get("/groups/:id/messages", async (req, res): Promise<void> => {
     .orderBy(desc(messagesTable.createdAt))
     .limit(limit);
 
-  const serialized = rows.reverse().map((r) => serializeMessage(r.m, r.u));
-  // Non-holders get author + timestamp metadata only — content is null.
-  res.json(
-    isHolder ? serialized : serialized.map((m) => ({ ...m, content: null })),
-  );
+  const hydrated = await hydrateMessages(rows.reverse());
+  res.json(isHolder ? hydrated : hydrated.map(stripGatedFields));
 });
 
 router.post("/groups/:id/messages", async (req, res): Promise<void> => {
@@ -77,24 +131,45 @@ router.post("/groups/:id/messages", async (req, res): Promise<void> => {
     return;
   }
 
+  const [group] = await db.select().from(groupsTable).where(eq(groupsTable.id, groupId));
+  if (!group) {
+    res.status(404).json({ error: "Group not found" });
+    return;
+  }
+
   // Token-gated: must be a member
   const [member] = await db
     .select()
     .from(groupMembersTable)
-    .where(
-      and(
-        eq(groupMembersTable.groupId, groupId),
-        eq(groupMembersTable.userId, userId),
-      ),
-    );
+    .where(and(eq(groupMembersTable.groupId, groupId), eq(groupMembersTable.userId, userId)));
   if (!member) {
     res.status(403).json({ error: "You must be a holder of this group's coin to post" });
     return;
   }
 
+  // Validate parent (must be in same group, not deleted)
+  let parentRow: typeof messagesTable.$inferSelect | undefined;
+  if (parsed.data.parentId != null) {
+    const [p] = await db
+      .select()
+      .from(messagesTable)
+      .where(eq(messagesTable.id, parsed.data.parentId));
+    if (!p || p.groupId !== groupId || p.deletedAt) {
+      res.status(400).json({ error: "Invalid parent" });
+      return;
+    }
+    parentRow = p;
+  }
+
   const [msg] = await db
     .insert(messagesTable)
-    .values({ groupId, userId, content: parsed.data.content })
+    .values({
+      groupId,
+      userId,
+      content: parsed.data.content,
+      parentId: parsed.data.parentId ?? null,
+      imageUrl: parsed.data.imageUrl ?? null,
+    })
     .returning();
   if (!msg) {
     res.status(500).json({ error: "Failed to post" });
@@ -106,9 +181,122 @@ router.post("/groups/:id/messages", async (req, res): Promise<void> => {
     res.status(500).json({ error: "User missing" });
     return;
   }
-  const serialized = serializeMessage(msg, user);
-  broadcastToGroup(groupId, { type: "message", message: serialized });
-  res.status(201).json(serialized);
+
+  // Parse mentions and create notifications
+  const mentionedIds = await parseAndCreateMentions({
+    content: parsed.data.content,
+    groupId,
+    groupTicker: group.ticker,
+    messageId: msg.id,
+    authorId: userId,
+    authorHandle: user.xHandle,
+  });
+  if (mentionedIds.length) {
+    const [updated] = await db
+      .update(messagesTable)
+      .set({ mentionedUserIds: mentionedIds })
+      .where(eq(messagesTable.id, msg.id))
+      .returning();
+    if (updated) Object.assign(msg, updated);
+  }
+
+  // Reply notification
+  if (parentRow && parentRow.userId !== userId) {
+    await createNotification({
+      userId: parentRow.userId,
+      kind: "reply",
+      groupId,
+      messageId: msg.id,
+      actorId: userId,
+      summary: `@${user.xHandle} replied to you in $${group.ticker}`,
+    });
+  }
+
+  const [hydrated] = await hydrateMessages([{ m: msg, u: user }]);
+  broadcastToGroup(groupId, { type: "message", message: hydrated });
+  res.status(201).json(hydrated);
+});
+
+router.patch("/messages/:messageId", async (req, res): Promise<void> => {
+  const userId = req.session.userId;
+  if (!userId) {
+    res.status(401).json({ error: "Not signed in" });
+    return;
+  }
+  const midRaw = Array.isArray(req.params.messageId) ? req.params.messageId[0] : req.params.messageId;
+  const messageId = Number(midRaw);
+  if (!Number.isFinite(messageId)) {
+    res.status(400).json({ error: "Invalid id" });
+    return;
+  }
+  const parsed = PostMessageBody.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: parsed.error.message });
+    return;
+  }
+  const [msg] = await db.select().from(messagesTable).where(eq(messagesTable.id, messageId));
+  if (!msg) {
+    res.status(404).json({ error: "Message not found" });
+    return;
+  }
+  if (msg.userId !== userId) {
+    res.status(403).json({ error: "Not your message" });
+    return;
+  }
+  if (msg.deletedAt) {
+    res.status(400).json({ error: "Cannot edit a deleted message" });
+    return;
+  }
+  const [updated] = await db
+    .update(messagesTable)
+    .set({
+      content: parsed.data.content,
+      imageUrl: parsed.data.imageUrl ?? msg.imageUrl,
+      editedAt: new Date(),
+    })
+    .where(eq(messagesTable.id, messageId))
+    .returning();
+  if (!updated) {
+    res.status(500).json({ error: "Failed to edit" });
+    return;
+  }
+  const [user] = await db.select().from(usersTable).where(eq(usersTable.id, userId));
+  if (!user) {
+    res.status(500).json({ error: "User missing" });
+    return;
+  }
+  const [hydrated] = await hydrateMessages([{ m: updated, u: user }]);
+  broadcastToGroup(updated.groupId, { type: "message", message: hydrated });
+  res.json(hydrated);
+});
+
+router.delete("/messages/:messageId", async (req, res): Promise<void> => {
+  const userId = req.session.userId;
+  if (!userId) {
+    res.status(401).json({ error: "Not signed in" });
+    return;
+  }
+  const midRaw = Array.isArray(req.params.messageId) ? req.params.messageId[0] : req.params.messageId;
+  const messageId = Number(midRaw);
+  if (!Number.isFinite(messageId)) {
+    res.status(400).json({ error: "Invalid id" });
+    return;
+  }
+  const [msg] = await db.select().from(messagesTable).where(eq(messagesTable.id, messageId));
+  if (!msg) {
+    res.status(204).end();
+    return;
+  }
+  if (msg.userId !== userId) {
+    res.status(403).json({ error: "Not your message" });
+    return;
+  }
+  await db
+    .update(messagesTable)
+    .set({ deletedAt: new Date(), content: "[deleted]", imageUrl: null })
+    .where(eq(messagesTable.id, messageId));
+  broadcastToGroup(msg.groupId, { type: "message-deleted", messageId });
+  res.status(204).end();
 });
 
 router.post("/groups/:id/messages/:messageId/tip", async (req, res): Promise<void> => {
@@ -142,7 +330,6 @@ router.post("/groups/:id/messages/:messageId/tip", async (req, res): Promise<voi
     return;
   }
 
-  // Token-gated: only holders may tip
   const [tipperMember] = await db
     .select()
     .from(groupMembersTable)
@@ -198,6 +385,15 @@ router.post("/groups/:id/messages/:messageId/tip", async (req, res): Promise<voi
     amountUsd: tipResult.amountUsd,
   });
 
+  await createNotification({
+    userId: msg.userId,
+    kind: "tip",
+    groupId,
+    messageId,
+    actorId: userId,
+    summary: `@${fromUser.xHandle} tipped you $${tipResult.amountUsd.toFixed(2)} in $${group.ticker}`,
+  });
+
   const serialized = serializeTip(tip, fromUser);
   broadcastToGroup(groupId, { type: "tip", tip: serialized, messageId });
   res.json(serialized);
@@ -223,13 +419,22 @@ router.post("/groups/:id/messages/:messageId/react", async (req, res): Promise<v
     return;
   }
 
-  // Token-gated: only holders may react
   const [reactorMember] = await db
     .select()
     .from(groupMembersTable)
     .where(and(eq(groupMembersTable.groupId, groupId), eq(groupMembersTable.userId, userId)));
   if (!reactorMember) {
     res.status(403).json({ error: "You must be a holder to react" });
+    return;
+  }
+
+  // Verify the message actually belongs to this group (prevents cross-group leak via :messageId).
+  const [targetMsg] = await db
+    .select()
+    .from(messagesTable)
+    .where(eq(messagesTable.id, messageId));
+  if (!targetMsg || targetMsg.groupId !== groupId || targetMsg.deletedAt) {
+    res.status(404).json({ error: "Message not found" });
     return;
   }
 
@@ -258,9 +463,9 @@ router.post("/groups/:id/messages/:messageId/react", async (req, res): Promise<v
     res.status(500).json({ error: "User missing" });
     return;
   }
-  const serialized = serializeMessage(msg, user);
-  broadcastToGroup(groupId, { type: "react", message: serialized });
-  res.json(serialized);
+  const [hydrated] = await hydrateMessages([{ m: msg, u: user }]);
+  broadcastToGroup(groupId, { type: "react", message: hydrated });
+  res.json(hydrated);
 });
 
 export default router;

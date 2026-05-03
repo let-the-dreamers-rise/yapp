@@ -63,11 +63,18 @@ export function serializeMember(m: GroupMemberRow, user: UserRow, weeklyActivity
 }
 
 export function serializeMessage(m: MessageRow, user: UserRow) {
+  const isDeleted = !!m.deletedAt;
   return {
     id: m.id,
     groupId: m.groupId,
     user: serializeUser(user),
-    content: m.content,
+    content: isDeleted ? null : m.content,
+    imageUrl: isDeleted ? null : m.imageUrl ?? null,
+    parentId: m.parentId ?? null,
+    parent: null as null | { id: number; user: ReturnType<typeof serializeUser>; content: string | null; deletedAt: string | null },
+    mentions: [] as ReturnType<typeof serializeUser>[],
+    editedAt: m.editedAt ? m.editedAt.toISOString() : null,
+    deletedAt: m.deletedAt ? m.deletedAt.toISOString() : null,
     tipTotalUsd: m.tipTotalUsd,
     reactionCount: m.reactionCount,
     createdAt: m.createdAt.toISOString(),

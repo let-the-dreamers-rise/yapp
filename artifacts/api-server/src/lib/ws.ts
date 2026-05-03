@@ -96,3 +96,12 @@ export function broadcastToGroup(groupId: number, payload: unknown): void {
     }
   }
 }
+
+export function broadcastToUser(userId: number, payload: unknown): void {
+  const data = JSON.stringify(payload);
+  for (const c of clients) {
+    if (c.userId === userId && c.socket.readyState === WebSocket.OPEN) {
+      c.socket.send(data);
+    }
+  }
+}

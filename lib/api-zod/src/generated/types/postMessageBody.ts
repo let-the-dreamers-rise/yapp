@@ -12,4 +12,8 @@ export interface PostMessageBody {
    * @maxLength 2000
    */
   content: string;
+  /** @nullable */
+  imageUrl?: string | null;
+  /** @nullable */
+  parentId?: number | null;
 }

@@ -262,8 +262,40 @@ export const GetGroupResponse = zod
             .string()
             .nullable()
             .describe(
-              "Null when the requester is not a holder of this group's coin.",
+              "Null when the requester is not a holder of this group's coin or message is deleted.",
             ),
+          imageUrl: zod.string().nullable(),
+          parentId: zod.number().nullable(),
+          parent: zod.union([
+            zod.object({
+              id: zod.number(),
+              user: zod.object({
+                id: zod.number(),
+                xHandle: zod.string(),
+                displayName: zod.string(),
+                avatarUrl: zod.string().nullable(),
+                walletAddress: zod.string().nullable(),
+                walletLinkedAt: zod.coerce.date().nullable(),
+                createdAt: zod.coerce.date(),
+              }),
+              content: zod.string().nullable(),
+              deletedAt: zod.coerce.date().nullable(),
+            }),
+            zod.null(),
+          ]),
+          mentions: zod.array(
+            zod.object({
+              id: zod.number(),
+              xHandle: zod.string(),
+              displayName: zod.string(),
+              avatarUrl: zod.string().nullable(),
+              walletAddress: zod.string().nullable(),
+              walletLinkedAt: zod.coerce.date().nullable(),
+              createdAt: zod.coerce.date(),
+            }),
+          ),
+          editedAt: zod.coerce.date().nullable(),
+          deletedAt: zod.coerce.date().nullable(),
           tipTotalUsd: zod.number(),
           reactionCount: zod.number(),
           createdAt: zod.coerce.date(),
@@ -368,7 +400,41 @@ export const ListGroupMessagesResponseItem = zod.object({
   content: zod
     .string()
     .nullable()
-    .describe("Null when the requester is not a holder of this group's coin."),
+    .describe(
+      "Null when the requester is not a holder of this group's coin or message is deleted.",
+    ),
+  imageUrl: zod.string().nullable(),
+  parentId: zod.number().nullable(),
+  parent: zod.union([
+    zod.object({
+      id: zod.number(),
+      user: zod.object({
+        id: zod.number(),
+        xHandle: zod.string(),
+        displayName: zod.string(),
+        avatarUrl: zod.string().nullable(),
+        walletAddress: zod.string().nullable(),
+        walletLinkedAt: zod.coerce.date().nullable(),
+        createdAt: zod.coerce.date(),
+      }),
+      content: zod.string().nullable(),
+      deletedAt: zod.coerce.date().nullable(),
+    }),
+    zod.null(),
+  ]),
+  mentions: zod.array(
+    zod.object({
+      id: zod.number(),
+      xHandle: zod.string(),
+      displayName: zod.string(),
+      avatarUrl: zod.string().nullable(),
+      walletAddress: zod.string().nullable(),
+      walletLinkedAt: zod.coerce.date().nullable(),
+      createdAt: zod.coerce.date(),
+    }),
+  ),
+  editedAt: zod.coerce.date().nullable(),
+  deletedAt: zod.coerce.date().nullable(),
   tipTotalUsd: zod.number(),
   reactionCount: zod.number(),
   createdAt: zod.coerce.date(),
@@ -385,6 +451,8 @@ export const postMessageBodyContentMax = 2000;
 
 export const PostMessageBody = zod.object({
   content: zod.string().min(1).max(postMessageBodyContentMax),
+  imageUrl: zod.string().nullish(),
+  parentId: zod.number().nullish(),
 });
 
 /**
@@ -446,7 +514,41 @@ export const ReactToMessageResponse = zod.object({
   content: zod
     .string()
     .nullable()
-    .describe("Null when the requester is not a holder of this group's coin."),
+    .describe(
+      "Null when the requester is not a holder of this group's coin or message is deleted.",
+    ),
+  imageUrl: zod.string().nullable(),
+  parentId: zod.number().nullable(),
+  parent: zod.union([
+    zod.object({
+      id: zod.number(),
+      user: zod.object({
+        id: zod.number(),
+        xHandle: zod.string(),
+        displayName: zod.string(),
+        avatarUrl: zod.string().nullable(),
+        walletAddress: zod.string().nullable(),
+        walletLinkedAt: zod.coerce.date().nullable(),
+        createdAt: zod.coerce.date(),
+      }),
+      content: zod.string().nullable(),
+      deletedAt: zod.coerce.date().nullable(),
+    }),
+    zod.null(),
+  ]),
+  mentions: zod.array(
+    zod.object({
+      id: zod.number(),
+      xHandle: zod.string(),
+      displayName: zod.string(),
+      avatarUrl: zod.string().nullable(),
+      walletAddress: zod.string().nullable(),
+      walletLinkedAt: zod.coerce.date().nullable(),
+      createdAt: zod.coerce.date(),
+    }),
+  ),
+  editedAt: zod.coerce.date().nullable(),
+  deletedAt: zod.coerce.date().nullable(),
   tipTotalUsd: zod.number(),
   reactionCount: zod.number(),
   createdAt: zod.coerce.date(),
@@ -858,6 +960,296 @@ export const GetGlobalStatsResponse = zod.object({
       createdAt: zod.coerce.date(),
     }),
   ),
+});
+
+/**
+ * @summary Request a presigned URL for file upload
+ */
+
+export const RequestUploadUrlBody = zod.object({
+  name: zod.string().min(1),
+  size: zod.number().min(1),
+  contentType: zod.string().min(1),
+});
+
+export const RequestUploadUrlResponse = zod.object({
+  uploadURL: zod.string().url(),
+  objectPath: zod.string(),
+});
+
+/**
+ * @summary List notifications for the signed-in user
+ */
+export const listNotificationsQueryLimitDefault = 30;
+export const listNotificationsQueryLimitMax = 100;
+
+export const ListNotificationsQueryParams = zod.object({
+  limit: zod.coerce
+    .number()
+    .min(1)
+    .max(listNotificationsQueryLimitMax)
+    .default(listNotificationsQueryLimitDefault),
+});
+
+export const ListNotificationsResponse = zod.object({
+  rows: zod.array(
+    zod.object({
+      id: zod.number(),
+      kind: zod.enum(["mention", "reply", "tip", "rebalance", "system"]),
+      groupId: zod.number().nullable(),
+      messageId: zod.number().nullable(),
+      actor: zod.union([
+        zod.object({
+          id: zod.number(),
+          xHandle: zod.string(),
+          displayName: zod.string(),
+          avatarUrl: zod.string().nullable(),
+          walletAddress: zod.string().nullable(),
+          walletLinkedAt: zod.coerce.date().nullable(),
+          createdAt: zod.coerce.date(),
+        }),
+        zod.null(),
+      ]),
+      groupTicker: zod.string().nullable(),
+      summary: zod.string(),
+      readAt: zod.coerce.date().nullable(),
+      createdAt: zod.coerce.date(),
+    }),
+  ),
+  unread: zod.number(),
+});
+
+/**
+ * @summary Mark notifications as read (all or specific ids)
+ */
+export const MarkNotificationsReadBody = zod.object({
+  ids: zod.array(zod.number()).optional(),
+});
+
+export const MarkNotificationsReadResponse = zod.object({
+  rows: zod.array(
+    zod.object({
+      id: zod.number(),
+      kind: zod.enum(["mention", "reply", "tip", "rebalance", "system"]),
+      groupId: zod.number().nullable(),
+      messageId: zod.number().nullable(),
+      actor: zod.union([
+        zod.object({
+          id: zod.number(),
+          xHandle: zod.string(),
+          displayName: zod.string(),
+          avatarUrl: zod.string().nullable(),
+          walletAddress: zod.string().nullable(),
+          walletLinkedAt: zod.coerce.date().nullable(),
+          createdAt: zod.coerce.date(),
+        }),
+        zod.null(),
+      ]),
+      groupTicker: zod.string().nullable(),
+      summary: zod.string(),
+      readAt: zod.coerce.date().nullable(),
+      createdAt: zod.coerce.date(),
+    }),
+  ),
+  unread: zod.number(),
+});
+
+/**
+ * @summary Search across groups and users
+ */
+export const searchQueryQMax = 64;
+
+export const searchQueryLimitDefault = 10;
+export const searchQueryLimitMax = 30;
+
+export const SearchQueryParams = zod.object({
+  q: zod.coerce.string().min(1).max(searchQueryQMax),
+  limit: zod.coerce
+    .number()
+    .min(1)
+    .max(searchQueryLimitMax)
+    .default(searchQueryLimitDefault),
+});
+
+export const SearchResponse = zod.object({
+  groups: zod.array(
+    zod.object({
+      id: zod.number(),
+      name: zod.string(),
+      ticker: zod.string(),
+      description: zod.string(),
+      imageUrl: zod.string().nullable(),
+      tokenMint: zod.string().nullable(),
+      status: zod.enum(["draft", "launching", "live"]),
+      memberCount: zod.number(),
+      holderCount: zod.number(),
+      priceUsd: zod.number(),
+      priceChange24h: zod
+        .number()
+        .describe("24h % change derived from volume \/ market cap"),
+      marketCapUsd: zod.number(),
+      volume24hUsd: zod.number(),
+      lifetimeFeesUsd: zod.number(),
+      messageCount24h: zod
+        .number()
+        .optional()
+        .describe(
+          "Optional 24h message count, populated by list\/discovery endpoints",
+        ),
+      lastRebalanceAt: zod.coerce.date().nullable(),
+      createdById: zod.number(),
+      createdAt: zod.coerce.date(),
+    }),
+  ),
+  users: zod.array(
+    zod.object({
+      id: zod.number(),
+      xHandle: zod.string(),
+      displayName: zod.string(),
+      avatarUrl: zod.string().nullable(),
+      walletAddress: zod.string().nullable(),
+      walletLinkedAt: zod.coerce.date().nullable(),
+      createdAt: zod.coerce.date(),
+    }),
+  ),
+});
+
+/**
+ * @summary Public profile by X handle
+ */
+export const GetProfileParams = zod.object({
+  handle: zod.coerce.string(),
+});
+
+export const GetProfileResponse = zod.object({
+  user: zod.object({
+    id: zod.number(),
+    xHandle: zod.string(),
+    displayName: zod.string(),
+    avatarUrl: zod.string().nullable(),
+    walletAddress: zod.string().nullable(),
+    walletLinkedAt: zod.coerce.date().nullable(),
+    createdAt: zod.coerce.date(),
+  }),
+  totalLifetimeFeesUsd: zod.number(),
+  groupCount: zod.number(),
+  messageCount: zod.number(),
+  totalTipsReceivedUsd: zod.number(),
+  memberships: zod.array(
+    zod.object({
+      group: zod.object({
+        id: zod.number(),
+        name: zod.string(),
+        ticker: zod.string(),
+        description: zod.string(),
+        imageUrl: zod.string().nullable(),
+        tokenMint: zod.string().nullable(),
+        status: zod.enum(["draft", "launching", "live"]),
+        memberCount: zod.number(),
+        holderCount: zod.number(),
+        priceUsd: zod.number(),
+        priceChange24h: zod
+          .number()
+          .describe("24h % change derived from volume \/ market cap"),
+        marketCapUsd: zod.number(),
+        volume24hUsd: zod.number(),
+        lifetimeFeesUsd: zod.number(),
+        messageCount24h: zod
+          .number()
+          .optional()
+          .describe(
+            "Optional 24h message count, populated by list\/discovery endpoints",
+          ),
+        lastRebalanceAt: zod.coerce.date().nullable(),
+        createdById: zod.number(),
+        createdAt: zod.coerce.date(),
+      }),
+      basisPoints: zod.number(),
+      projectedBasisPoints: zod.number(),
+      projectedDelta: zod.number(),
+      weeklyActivityScore: zod.number(),
+      role: zod.string(),
+      lifetimeFeesUsd: zod.number(),
+      joinedAt: zod.coerce.date(),
+    }),
+  ),
+});
+
+/**
+ * @summary Edit a message you authored
+ */
+export const EditMessageParams = zod.object({
+  messageId: zod.coerce.number(),
+});
+
+export const editMessageBodyContentMax = 2000;
+
+export const EditMessageBody = zod.object({
+  content: zod.string().min(1).max(editMessageBodyContentMax),
+  imageUrl: zod.string().nullish(),
+  parentId: zod.number().nullish(),
+});
+
+export const EditMessageResponse = zod.object({
+  id: zod.number(),
+  groupId: zod.number(),
+  user: zod.object({
+    id: zod.number(),
+    xHandle: zod.string(),
+    displayName: zod.string(),
+    avatarUrl: zod.string().nullable(),
+    walletAddress: zod.string().nullable(),
+    walletLinkedAt: zod.coerce.date().nullable(),
+    createdAt: zod.coerce.date(),
+  }),
+  content: zod
+    .string()
+    .nullable()
+    .describe(
+      "Null when the requester is not a holder of this group's coin or message is deleted.",
+    ),
+  imageUrl: zod.string().nullable(),
+  parentId: zod.number().nullable(),
+  parent: zod.union([
+    zod.object({
+      id: zod.number(),
+      user: zod.object({
+        id: zod.number(),
+        xHandle: zod.string(),
+        displayName: zod.string(),
+        avatarUrl: zod.string().nullable(),
+        walletAddress: zod.string().nullable(),
+        walletLinkedAt: zod.coerce.date().nullable(),
+        createdAt: zod.coerce.date(),
+      }),
+      content: zod.string().nullable(),
+      deletedAt: zod.coerce.date().nullable(),
+    }),
+    zod.null(),
+  ]),
+  mentions: zod.array(
+    zod.object({
+      id: zod.number(),
+      xHandle: zod.string(),
+      displayName: zod.string(),
+      avatarUrl: zod.string().nullable(),
+      walletAddress: zod.string().nullable(),
+      walletLinkedAt: zod.coerce.date().nullable(),
+      createdAt: zod.coerce.date(),
+    }),
+  ),
+  editedAt: zod.coerce.date().nullable(),
+  deletedAt: zod.coerce.date().nullable(),
+  tipTotalUsd: zod.number(),
+  reactionCount: zod.number(),
+  createdAt: zod.coerce.date(),
+});
+
+/**
+ * @summary Soft-delete a message you authored
+ */
+export const DeleteMessageParams = zod.object({
+  messageId: zod.coerce.number(),
 });
 
 /**

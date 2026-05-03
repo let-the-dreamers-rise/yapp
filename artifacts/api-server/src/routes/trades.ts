@@ -22,6 +22,7 @@ import {
 import { reconcileGroupMembership, loadGroupAndUser } from "../lib/holder";
 import { recordFeedEvent } from "../lib/feed";
 import { broadcastToGroup } from "../lib/ws";
+import { createNotification } from "../lib/notifications";
 
 const router: IRouter = Router();
 
@@ -623,6 +624,17 @@ router.post(
       summary: `${ctx.user.displayName} tipped ${verifiedTokens.toFixed(2)} $${ctx.group.ticker}`,
       amountUsd,
     });
+
+    if (msg.userId !== userId) {
+      await createNotification({
+        userId: msg.userId,
+        kind: "tip",
+        groupId,
+        messageId,
+        actorId: userId,
+        summary: `@${ctx.user.xHandle} tipped you $${amountUsd.toFixed(2)} in $${ctx.group.ticker}`,
+      });
+    }
 
     const serialized = serializeTip(tip, ctx.user);
     broadcastToGroup(groupId, {

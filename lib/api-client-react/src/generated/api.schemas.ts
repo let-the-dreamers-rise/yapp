@@ -274,15 +274,34 @@ export interface Group {
   createdAt: string;
 }
 
+export interface MessagePreview {
+  id: number;
+  user: User;
+  /** @nullable */
+  content: string | null;
+  /** @nullable */
+  deletedAt: string | null;
+}
+
 export interface Message {
   id: number;
   groupId: number;
   user: User;
   /**
-   * Null when the requester is not a holder of this group's coin.
+   * Null when the requester is not a holder of this group's coin or message is deleted.
    * @nullable
    */
   content: string | null;
+  /** @nullable */
+  imageUrl: string | null;
+  /** @nullable */
+  parentId: number | null;
+  parent: MessagePreview | null;
+  mentions: User[];
+  /** @nullable */
+  editedAt: string | null;
+  /** @nullable */
+  deletedAt: string | null;
   tipTotalUsd: number;
   reactionCount: number;
   createdAt: string;
@@ -347,6 +366,85 @@ export interface PostMessageBody {
    * @maxLength 2000
    */
   content: string;
+  /** @nullable */
+  imageUrl?: string | null;
+  /** @nullable */
+  parentId?: number | null;
+}
+
+export interface UploadUrlRequest {
+  /** @minLength 1 */
+  name: string;
+  /** @minimum 1 */
+  size: number;
+  /** @minLength 1 */
+  contentType: string;
+}
+
+export interface UploadUrlResponse {
+  uploadURL: string;
+  objectPath: string;
+}
+
+export type NotificationKind =
+  (typeof NotificationKind)[keyof typeof NotificationKind];
+
+export const NotificationKind = {
+  mention: "mention",
+  reply: "reply",
+  tip: "tip",
+  rebalance: "rebalance",
+  system: "system",
+} as const;
+
+export interface Notification {
+  id: number;
+  kind: NotificationKind;
+  /** @nullable */
+  groupId: number | null;
+  /** @nullable */
+  messageId: number | null;
+  actor: User | null;
+  /** @nullable */
+  groupTicker: string | null;
+  summary: string;
+  /** @nullable */
+  readAt: string | null;
+  createdAt: string;
+}
+
+export interface NotificationList {
+  rows: Notification[];
+  unread: number;
+}
+
+export interface MarkReadBody {
+  ids?: number[];
+}
+
+export interface SearchResults {
+  groups: Group[];
+  users: User[];
+}
+
+export interface HoldingRow {
+  group: Group;
+  basisPoints: number;
+  projectedBasisPoints: number;
+  projectedDelta: number;
+  weeklyActivityScore: number;
+  role: string;
+  lifetimeFeesUsd: number;
+  joinedAt: string;
+}
+
+export interface Profile {
+  user: User;
+  totalLifetimeFeesUsd: number;
+  groupCount: number;
+  messageCount: number;
+  totalTipsReceivedUsd: number;
+  memberships: HoldingRow[];
 }
 
 export interface TipMessageBody {
@@ -434,17 +532,6 @@ export interface Leaderboard {
   rows: LeaderboardRow[];
 }
 
-export interface HoldingRow {
-  group: Group;
-  basisPoints: number;
-  projectedBasisPoints: number;
-  projectedDelta: number;
-  weeklyActivityScore: number;
-  role: string;
-  lifetimeFeesUsd: number;
-  joinedAt: string;
-}
-
 export interface MyHoldings {
   totalLifetimeFeesUsd: number;
   rows: HoldingRow[];
@@ -503,6 +590,27 @@ export type GetLeaderboardParams = {
   /**
    * @minimum 1
    * @maximum 100
+   */
+  limit?: number;
+};
+
+export type ListNotificationsParams = {
+  /**
+   * @minimum 1
+   * @maximum 100
+   */
+  limit?: number;
+};
+
+export type SearchParams = {
+  /**
+   * @minLength 1
+   * @maxLength 64
+   */
+  q: string;
+  /**
+   * @minimum 1
+   * @maximum 30
    */
   limit?: number;
 };

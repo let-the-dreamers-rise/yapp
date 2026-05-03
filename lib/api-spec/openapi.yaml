@@ -667,6 +667,154 @@ paths:
               schema:
                 $ref: "#/components/schemas/GlobalStats"
 
+  /storage/uploads/request-url:
+    post:
+      tags: [storage]
+      operationId: requestUploadUrl
+      summary: Request a presigned URL for file upload
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UploadUrlRequest'
+      responses:
+        '200':
+          description: Presigned upload URL generated.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UploadUrlResponse'
+        '400':
+          description: Invalid
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /me/notifications:
+    get:
+      operationId: listNotifications
+      tags: [notifications]
+      summary: List notifications for the signed-in user
+      parameters:
+        - name: limit
+          in: query
+          schema: { type: integer, default: 30, minimum: 1, maximum: 100 }
+      responses:
+        "200":
+          description: Notifications + unread count
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NotificationList"
+
+  /me/notifications/read:
+    post:
+      operationId: markNotificationsRead
+      tags: [notifications]
+      summary: Mark notifications as read (all or specific ids)
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MarkReadBody"
+      responses:
+        "200":
+          description: Updated notifications + unread count
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NotificationList"
+
+  /search:
+    get:
+      operationId: search
+      tags: [stats]
+      summary: Search across groups and users
+      parameters:
+        - name: q
+          in: query
+          required: true
+          schema: { type: string, minLength: 1, maxLength: 64 }
+        - name: limit
+          in: query
+          schema: { type: integer, default: 10, minimum: 1, maximum: 30 }
+      responses:
+        "200":
+          description: Matching groups and users
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SearchResults"
+
+  /users/{handle}:
+    get:
+      operationId: getProfile
+      tags: [auth]
+      summary: Public profile by X handle
+      parameters:
+        - name: handle
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Profile detail
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Profile"
+        "404":
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /messages/{messageId}:
+    patch:
+      operationId: editMessage
+      tags: [messages]
+      summary: Edit a message you authored
+      parameters:
+        - name: messageId
+          in: path
+          required: true
+          schema: { type: integer }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PostMessageBody"
+      responses:
+        "200":
+          description: Updated message
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Message"
+        "403":
+          description: Not author
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    delete:
+      operationId: deleteMessage
+      tags: [messages]
+      summary: Soft-delete a message you authored
+      parameters:
+        - name: messageId
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        "204":
+          description: Deleted
+
   /feed:
     get:
       operationId: getFeed
@@ -1100,7 +1248,25 @@ components:
           $ref: "#/components/schemas/User"
         content:
           type: ["string", "null"]
-          description: Null when the requester is not a holder of this group's coin.
+          description: Null when the requester is not a holder of this group's coin or message is deleted.
+        imageUrl:
+          type: ["string", "null"]
+        parentId:
+          type: ["integer", "null"]
+        parent:
+          oneOf:
+            - $ref: "#/components/schemas/MessagePreview"
+            - type: "null"
+        mentions:
+          type: array
+          items:
+            $ref: "#/components/schemas/User"
+        editedAt:
+          type: ["string", "null"]
+          format: date-time
+        deletedAt:
+          type: ["string", "null"]
+          format: date-time
         tipTotalUsd:
           type: number
         reactionCount:
@@ -1113,9 +1279,28 @@ components:
         - groupId
         - user
         - content
+        - imageUrl
+        - parentId
+        - parent
+        - mentions
+        - editedAt
+        - deletedAt
         - tipTotalUsd
         - reactionCount
         - createdAt
+
+    MessagePreview:
+      type: object
+      properties:
+        id: { type: integer }
+        user:
+          $ref: "#/components/schemas/User"
+        content:
+          type: ["string", "null"]
+        deletedAt:
+          type: ["string", "null"]
+          format: date-time
+      required: [id, user, content, deletedAt]
 
     PostMessageBody:
       type: object
@@ -1124,7 +1309,93 @@ components:
           type: string
           minLength: 1
           maxLength: 2000
+        imageUrl:
+          type: ["string", "null"]
+        parentId:
+          type: ["integer", "null"]
       required: [content]
+
+    UploadUrlRequest:
+      type: object
+      required: [name, size, contentType]
+      properties:
+        name: { type: string, minLength: 1 }
+        size: { type: integer, minimum: 1 }
+        contentType: { type: string, minLength: 1 }
+
+    UploadUrlResponse:
+      type: object
+      required: [uploadURL, objectPath]
+      properties:
+        uploadURL: { type: string, format: uri }
+        objectPath: { type: string }
+
+    Notification:
+      type: object
+      properties:
+        id: { type: integer }
+        kind:
+          type: string
+          enum: [mention, reply, tip, rebalance, system]
+        groupId: { type: ["integer", "null"] }
+        messageId: { type: ["integer", "null"] }
+        actor:
+          oneOf:
+            - $ref: "#/components/schemas/User"
+            - type: "null"
+        groupTicker: { type: ["string", "null"] }
+        summary: { type: string }
+        readAt: { type: ["string", "null"], format: date-time }
+        createdAt: { type: string, format: date-time }
+      required: [id, kind, groupId, messageId, actor, groupTicker, summary, readAt, createdAt]
+
+    NotificationList:
+      type: object
+      properties:
+        rows:
+          type: array
+          items: { $ref: "#/components/schemas/Notification" }
+        unread: { type: integer }
+      required: [rows, unread]
+
+    MarkReadBody:
+      type: object
+      properties:
+        ids:
+          type: array
+          items: { type: integer }
+
+    SearchResults:
+      type: object
+      properties:
+        groups:
+          type: array
+          items: { $ref: "#/components/schemas/Group" }
+        users:
+          type: array
+          items: { $ref: "#/components/schemas/User" }
+      required: [groups, users]
+
+    Profile:
+      type: object
+      properties:
+        user:
+          $ref: "#/components/schemas/User"
+        totalLifetimeFeesUsd: { type: number }
+        groupCount: { type: integer }
+        messageCount: { type: integer }
+        totalTipsReceivedUsd: { type: number }
+        memberships:
+          type: array
+          items:
+            $ref: "#/components/schemas/HoldingRow"
+      required:
+        - user
+        - totalLifetimeFeesUsd
+        - groupCount
+        - messageCount
+        - totalTipsReceivedUsd
+        - memberships
 
     Tip:
       type: object
