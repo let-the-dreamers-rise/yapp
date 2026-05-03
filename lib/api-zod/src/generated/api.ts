@@ -227,6 +227,33 @@ export const ListGroupMembersResponseItem = zod.object({
 });
 export const ListGroupMembersResponse = zod.array(ListGroupMembersResponseItem);
 
+/**
+ * @summary Buy in to a group's coin and become a holder (mock buy on Bags). Idempotent.
+ */
+export const JoinGroupParams = zod.object({
+  id: zod.coerce.number(),
+});
+
+export const JoinGroupResponse = zod.object({
+  id: zod.number(),
+  groupId: zod.number(),
+  user: zod.object({
+    id: zod.number(),
+    xHandle: zod.string(),
+    displayName: zod.string(),
+    avatarUrl: zod.string().nullable(),
+    walletAddress: zod.string().nullable(),
+    createdAt: zod.coerce.date(),
+  }),
+  role: zod.enum(["admin", "member"]),
+  basisPoints: zod
+    .number()
+    .describe("Current royalty share (out of 10000) — re-balanced weekly"),
+  lifetimeFeesUsd: zod.number(),
+  weeklyActivityScore: zod.number(),
+  joinedAt: zod.coerce.date(),
+});
+
 export const ListGroupMessagesParams = zod.object({
   id: zod.coerce.number(),
 });

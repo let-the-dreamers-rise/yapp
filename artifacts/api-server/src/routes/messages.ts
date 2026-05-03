@@ -135,6 +135,16 @@ router.post("/groups/:id/messages/:messageId/tip", async (req, res): Promise<voi
     return;
   }
 
+  // Token-gated: only holders may tip
+  const [tipperMember] = await db
+    .select()
+    .from(groupMembersTable)
+    .where(and(eq(groupMembersTable.groupId, groupId), eq(groupMembersTable.userId, userId)));
+  if (!tipperMember) {
+    res.status(403).json({ error: `You must hold $${group.ticker} to tip` });
+    return;
+  }
+
   const tipResult = await sendTip(
     {
       tokenMint: group.tokenMint ?? "",
@@ -203,6 +213,16 @@ router.post("/groups/:id/messages/:messageId/react", async (req, res): Promise<v
   const parsed = ReactToMessageBody.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({ error: parsed.error.message });
+    return;
+  }
+
+  // Token-gated: only holders may react
+  const [reactorMember] = await db
+    .select()
+    .from(groupMembersTable)
+    .where(and(eq(groupMembersTable.groupId, groupId), eq(groupMembersTable.userId, userId)));
+  if (!reactorMember) {
+    res.status(403).json({ error: "You must be a holder to react" });
     return;
   }
 

@@ -698,6 +698,90 @@ export function useListGroupMembers<
   return { ...query, queryKey: queryOptions.queryKey };
 }
 
+/**
+ * @summary Buy in to a group's coin and become a holder (mock buy on Bags). Idempotent.
+ */
+export const getJoinGroupUrl = (id: number) => {
+  return `/api/groups/${id}/join`;
+};
+
+export const joinGroup = async (
+  id: number,
+  options?: RequestInit,
+): Promise<GroupMember> => {
+  return customFetch<GroupMember>(getJoinGroupUrl(id), {
+    ...options,
+    method: "POST",
+  });
+};
+
+export const getJoinGroupMutationOptions = <
+  TError = ErrorType<ErrorResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof joinGroup>>,
+    TError,
+    { id: number },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof joinGroup>>,
+  TError,
+  { id: number },
+  TContext
+> => {
+  const mutationKey = ["joinGroup"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof joinGroup>>,
+    { id: number }
+  > = (props) => {
+    const { id } = props ?? {};
+
+    return joinGroup(id, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type JoinGroupMutationResult = NonNullable<
+  Awaited<ReturnType<typeof joinGroup>>
+>;
+
+export type JoinGroupMutationError = ErrorType<ErrorResponse>;
+
+/**
+ * @summary Buy in to a group's coin and become a holder (mock buy on Bags). Idempotent.
+ */
+export const useJoinGroup = <
+  TError = ErrorType<ErrorResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof joinGroup>>,
+    TError,
+    { id: number },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof joinGroup>>,
+  TError,
+  { id: number },
+  TContext
+> => {
+  return useMutation(getJoinGroupMutationOptions(options));
+};
+
 export const getListGroupMessagesUrl = (
   id: number,
   params?: ListGroupMessagesParams,

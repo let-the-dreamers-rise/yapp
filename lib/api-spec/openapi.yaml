@@ -188,6 +188,37 @@ paths:
                 items:
                   $ref: "#/components/schemas/GroupMember"
 
+  /groups/{id}/join:
+    post:
+      operationId: joinGroup
+      tags: [members]
+      summary: Buy in to a group's coin and become a holder (mock buy on Bags). Idempotent.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Joined (or already a member)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GroupMember"
+        "401":
+          description: Not signed in
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Group not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
   /groups/{id}/messages:
     get:
       operationId: listGroupMessages
