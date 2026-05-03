@@ -97,9 +97,13 @@ router.get("/storage/public-objects/*filePath", async (req: Request, res: Respon
 /**
  * GET /storage/objects/*
  *
- * Serve object entities from PRIVATE_OBJECT_DIR.
- * These are served from a separate path from /public-objects and can optionally
- * be protected with authentication or ACL checks based on the use case.
+ * PUBLIC READ ONLY. By design every object served here (user avatars,
+ * group images, message image attachments) is treated as publicly readable
+ * — the URL itself is the capability. Do NOT upload anything sensitive
+ * (private DMs, KYC docs, etc.) into PRIVATE_OBJECT_DIR while this route
+ * has no auth/ACL check. If a future feature needs gated objects, store
+ * them under a different prefix and add an ACL check before download
+ * (see the commented example below).
  */
 router.get("/storage/objects/*path", async (req: Request, res: Response) => {
   try {
