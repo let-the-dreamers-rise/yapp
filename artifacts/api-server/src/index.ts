@@ -16,6 +16,7 @@ if (Number.isNaN(port) || port <= 0) {
 }
 
 import { setupWebSocket } from "./lib/ws";
+import { startWeeklyRebalanceCron } from "./lib/rebalance";
 
 const server = app.listen(port, (err) => {
   if (err) {
@@ -24,6 +25,7 @@ const server = app.listen(port, (err) => {
   }
 
   logger.info({ port }, "Server listening");
+  startWeeklyRebalanceCron();
 });
 
 setupWebSocket(server);

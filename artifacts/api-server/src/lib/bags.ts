@@ -1,4 +1,9 @@
 import { logger } from "./logger";
+import {
+  liveLaunchGroupCoin,
+  liveRebalanceFeeShare,
+  type LiveSplit,
+} from "./bags-live";
 
 const PROTOCOL_PARTNER_KEY =
   process.env["BAGS_PARTNER_KEY"] ?? "GROUPCHAT_PARTNER_DEMO_KEY";
@@ -45,9 +50,22 @@ export async function launchGroupCoin(
   }
 
   if (LIVE_MODE) {
-    throw new Error(
-      "Bags live mode is enabled but no real SDK adapter is wired. Set BAGS_LIVE_MODE=false for the demo.",
+    const splits: LiveSplit[] = input.splits.map((s) => ({
+      xHandle: s.recipient,
+      basisPoints: s.basisPoints,
+    }));
+    const out = await liveLaunchGroupCoin({
+      name: input.name,
+      ticker: input.ticker,
+      description: input.description,
+      imageUrl: input.imageUrl,
+      splits,
+    });
+    logger.info(
+      { ticker: input.ticker, tokenMint: out.tokenMint },
+      "Bags launchGroupCoin (live)",
     );
+    return out;
   }
 
   const result: BagsLaunchResult = {
@@ -71,6 +89,7 @@ export async function launchGroupCoin(
 
 export interface BagsRebalanceInput {
   feeShareConfig: string;
+  tokenMint: string;
   splits: { recipient: string; basisPoints: number }[];
 }
 
@@ -83,9 +102,19 @@ export async function rebalanceFeeShare(
   input: BagsRebalanceInput,
 ): Promise<BagsRebalanceResult> {
   if (LIVE_MODE) {
-    throw new Error(
-      "Bags live mode is enabled but no real SDK adapter is wired.",
+    const splits: LiveSplit[] = input.splits.map((s) => ({
+      xHandle: s.recipient,
+      basisPoints: s.basisPoints,
+    }));
+    const out = await liveRebalanceFeeShare({
+      tokenMint: input.tokenMint,
+      splits,
+    });
+    logger.info(
+      { tokenMint: input.tokenMint, txSignature: out.txSignature },
+      "Bags rebalanceFeeShare (live)",
     );
+    return out;
   }
   const result: BagsRebalanceResult = {
     txSignature: randomBase58(88),
@@ -116,7 +145,7 @@ export async function sendTip(
 ): Promise<BagsTipResult> {
   if (LIVE_MODE) {
     throw new Error(
-      "Bags live mode is enabled but no real SDK adapter is wired.",
+      "Bags live mode is enabled but tip transfers are not yet wired (use SPL token transfer).",
     );
   }
   return {

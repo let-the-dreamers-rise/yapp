@@ -10,6 +10,8 @@
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
+    "@bagsfm/bags-sdk": "1.3.7",
+    "@solana/web3.js": "1.98.4",
     "@types/express-session": "^1.19.0",
     "@types/ws": "^8.18.1",
     "@workspace/api-zod": "workspace:*",

@@ -1,11 +1,10 @@
 import { Router, type IRouter } from "express";
 import { and, eq } from "drizzle-orm";
-import { db, groupsTable, groupMembersTable, usersTable, rebalancesTable } from "@workspace/db";
+import { db, groupsTable, groupMembersTable, usersTable } from "@workspace/db";
 import { serializeUser } from "../lib/serialize";
 import { computeWeeklyScores, projectBasisPoints, startOfWeek, nextWeek } from "../lib/activity";
-import { rebalanceFeeShare, BAGS_CONFIG } from "../lib/bags";
-import { recordFeedEvent } from "../lib/feed";
-import { broadcastToGroup } from "../lib/ws";
+import { BAGS_CONFIG } from "../lib/bags";
+import { runGroupRebalance } from "../lib/rebalance";
 
 const router: IRouter = Router();
 
@@ -88,76 +87,7 @@ router.post("/groups/:id/rebalance", async (req, res): Promise<void> => {
     return;
   }
 
-  const ws = startOfWeek();
-  const scores = await computeWeeklyScores(groupId, ws);
-  const memberRows = await db
-    .select({ m: groupMembersTable, u: usersTable })
-    .from(groupMembersTable)
-    .innerJoin(usersTable, eq(groupMembersTable.userId, usersTable.id))
-    .where(eq(groupMembersTable.groupId, groupId));
-  const currentByUser = new Map<number, number>();
-  for (const r of memberRows) currentByUser.set(r.u.id, r.m.basisPoints);
-  const projected = projectBasisPoints(scores, currentByUser, BAGS_CONFIG.protocolBps);
-
-  const changes = memberRows.map((r) => {
-    const previousBps = r.m.basisPoints;
-    const newBps = projected.get(r.u.id) ?? previousBps;
-    return {
-      userId: r.u.id,
-      xHandle: r.u.xHandle,
-      previousBps,
-      newBps,
-    };
-  });
-
-  const bagsResult = await rebalanceFeeShare({
-    feeShareConfig: group.feeShareConfig ?? "",
-    splits: changes.map((c) => ({ recipient: c.xHandle, basisPoints: c.newBps })),
-  });
-
-  for (const c of changes) {
-    if (c.previousBps !== c.newBps) {
-      await db
-        .update(groupMembersTable)
-        .set({ basisPoints: c.newBps })
-        .where(
-          and(
-            eq(groupMembersTable.groupId, groupId),
-            eq(groupMembersTable.userId, c.userId),
-          ),
-        );
-    }
-  }
-
-  const appliedAt = new Date();
-  await db.insert(rebalancesTable).values({
-    groupId,
-    txSignature: bagsResult.txSignature,
-    bagsRequestId: bagsResult.bagsRequestId,
-    changes,
-    appliedAt,
-  });
-  await db
-    .update(groupsTable)
-    .set({ lastRebalanceAt: appliedAt })
-    .where(eq(groupsTable.id, groupId));
-
-  await recordFeedEvent({
-    kind: "rebalance",
-    groupId,
-    actorId: userId,
-    summary: `Rebalanced $${group.ticker} fee share across ${changes.length} members`,
-    amountUsd: null,
-  });
-
-  const result = {
-    groupId,
-    txSignature: bagsResult.txSignature,
-    bagsRequestId: bagsResult.bagsRequestId,
-    appliedAt: appliedAt.toISOString(),
-    changes,
-  };
-  broadcastToGroup(groupId, { type: "rebalance", result });
+  const result = await runGroupRebalance(group, userId);
   res.json(result);
 });
 
