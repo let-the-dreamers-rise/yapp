@@ -163,6 +163,12 @@ export class ObjectStorageService {
     const rawObjectPath = url.pathname;
 
     let objectEntityDir = this.getPrivateObjectDir();
+    // url.pathname always starts with "/"; PRIVATE_OBJECT_DIR may be stored
+    // without a leading slash (e.g. "bucket/path"). Normalize both sides so
+    // the prefix match works regardless of how the env var is set.
+    if (!objectEntityDir.startsWith("/")) {
+      objectEntityDir = `/${objectEntityDir}`;
+    }
     if (!objectEntityDir.endsWith("/")) {
       objectEntityDir = `${objectEntityDir}/`;
     }
