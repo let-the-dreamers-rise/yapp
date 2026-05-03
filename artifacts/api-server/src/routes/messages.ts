@@ -320,9 +320,12 @@ router.patch("/messages/:messageId", async (req, res): Promise<void> => {
     return;
   }
   const [group] = await db.select().from(groupsTable).where(eq(groupsTable.id, msg.groupId));
-  // Re-parse mentions: notify any newly-mentioned members; persist updated set.
+  // Recompute mentions from the new content. Only fire notifications for
+  // newly-added handles (skip ones already notified). Stale mentions removed
+  // from the content are dropped from mentionedUserIds so downstream consumers
+  // don't see ghost references.
   const prevMentions = new Set(Array.isArray(msg.mentionedUserIds) ? msg.mentionedUserIds : []);
-  const newMentionIds = group
+  const freshMentionIds = group
     ? await parseAndCreateMentions({
         content: parsed.data.content,
         groupId: msg.groupId,
@@ -333,7 +336,19 @@ router.patch("/messages/:messageId", async (req, res): Promise<void> => {
         skipUserIds: prevMentions,
       })
     : [];
-  const mergedMentionIds = Array.from(new Set([...prevMentions, ...newMentionIds]));
+  // Re-derive the full current mention set (no notifications) so removals stick.
+  const handleSet = new Set(
+    Array.from(parsed.data.content.matchAll(/@([a-zA-Z0-9_]{1,32})/g))
+      .map((mm) => mm[1]?.toLowerCase())
+      .filter((h): h is string => !!h),
+  );
+  const currentMentionUsers = handleSet.size
+    ? await db.select().from(usersTable).where(inArray(usersTable.xHandle, Array.from(handleSet)))
+    : [];
+  const currentMentionIds = currentMentionUsers
+    .filter((u) => u.id !== userId)
+    .map((u) => u.id);
+  const mergedMentionIds = Array.from(new Set([...currentMentionIds, ...freshMentionIds]));
   const [updated] = await db
     .update(messagesTable)
     .set({
@@ -548,8 +563,9 @@ router.post("/groups/:id/messages/:messageId/react", async (req, res): Promise<v
     return;
   }
   const [hydrated] = await hydrateMessages([{ m: msg, u: user }]);
-  broadcastToGroup(groupId, { type: "react", message: hydrated });
-  res.json(hydrated);
+  const [withPreview] = await attachLinkPreviews([hydrated!]);
+  broadcastToGroup(groupId, { type: "react", message: withPreview });
+  res.json(withPreview);
 });
 
 export default router;
