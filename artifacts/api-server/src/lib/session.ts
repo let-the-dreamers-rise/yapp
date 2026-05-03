@@ -4,6 +4,15 @@ import type { RequestHandler } from "express";
 declare module "express-session" {
   interface SessionData {
     userId?: number;
+    xOAuth?: {
+      state: string;
+      codeVerifier: string;
+      returnTo: string;
+    };
+    walletNonce?: {
+      nonce: string;
+      issuedAt: number;
+    };
   }
 }
 

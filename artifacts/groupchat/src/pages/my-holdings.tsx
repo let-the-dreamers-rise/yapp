@@ -5,6 +5,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { formatUsd, formatCompactUsd, formatBps } from "@/lib/format";
 import { Wallet, ArrowRight, Zap, TrendingUp, TrendingDown } from "lucide-react";
+import { WalletLinkCard } from "@/components/wallet-link-card";
 
 export default function MyHoldings() {
   const { data: me, isLoading: meLoading } = useGetMe();
@@ -85,6 +86,10 @@ export default function MyHoldings() {
             </div>
           </CardContent>
         </Card>
+      </div>
+
+      <div className="mb-8">
+        <WalletLinkCard user={me.user} />
       </div>
 
       {isLoading ? (

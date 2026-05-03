@@ -29,9 +29,9 @@ import type {
   GroupMember,
   HealthStatus,
   Leaderboard,
+  LinkWalletBody,
   ListGroupMessagesParams,
   ListGroupsParams,
-  LoginBody,
   MeResponse,
   Message,
   MyHoldings,
@@ -41,6 +41,7 @@ import type {
   Tip,
   TipMessageBody,
   User,
+  WalletChallenge,
 } from "./api.schemas";
 
 import { customFetch } from "../custom-fetch";
@@ -191,42 +192,39 @@ export function useGetMe<
 }
 
 /**
- * @summary Sign in with X handle (demo auth — issues session cookie)
+ * @summary Issue a one-time nonce the user must sign with their Solana wallet
  */
-export const getLoginUrl = () => {
-  return `/api/auth/login`;
+export const getWalletChallengeUrl = () => {
+  return `/api/auth/wallet/challenge`;
 };
 
-export const login = async (
-  loginBody: LoginBody,
+export const walletChallenge = async (
   options?: RequestInit,
-): Promise<User> => {
-  return customFetch<User>(getLoginUrl(), {
+): Promise<WalletChallenge> => {
+  return customFetch<WalletChallenge>(getWalletChallengeUrl(), {
     ...options,
     method: "POST",
-    headers: { "Content-Type": "application/json", ...options?.headers },
-    body: JSON.stringify(loginBody),
   });
 };
 
-export const getLoginMutationOptions = <
+export const getWalletChallengeMutationOptions = <
   TError = ErrorType<ErrorResponse>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
-    Awaited<ReturnType<typeof login>>,
+    Awaited<ReturnType<typeof walletChallenge>>,
     TError,
-    { data: BodyType<LoginBody> },
+    void,
     TContext
   >;
   request?: SecondParameter<typeof customFetch>;
 }): UseMutationOptions<
-  Awaited<ReturnType<typeof login>>,
+  Awaited<ReturnType<typeof walletChallenge>>,
   TError,
-  { data: BodyType<LoginBody> },
+  void,
   TContext
 > => {
-  const mutationKey = ["login"];
+  const mutationKey = ["walletChallenge"];
   const { mutation: mutationOptions, request: requestOptions } = options
     ? options.mutation &&
       "mutationKey" in options.mutation &&
@@ -236,44 +234,207 @@ export const getLoginMutationOptions = <
     : { mutation: { mutationKey }, request: undefined };
 
   const mutationFn: MutationFunction<
-    Awaited<ReturnType<typeof login>>,
-    { data: BodyType<LoginBody> }
-  > = (props) => {
-    const { data } = props ?? {};
-
-    return login(data, requestOptions);
+    Awaited<ReturnType<typeof walletChallenge>>,
+    void
+  > = () => {
+    return walletChallenge(requestOptions);
   };
 
   return { mutationFn, ...mutationOptions };
 };
 
-export type LoginMutationResult = NonNullable<
-  Awaited<ReturnType<typeof login>>
+export type WalletChallengeMutationResult = NonNullable<
+  Awaited<ReturnType<typeof walletChallenge>>
 >;
-export type LoginMutationBody = BodyType<LoginBody>;
-export type LoginMutationError = ErrorType<ErrorResponse>;
+
+export type WalletChallengeMutationError = ErrorType<ErrorResponse>;
 
 /**
- * @summary Sign in with X handle (demo auth — issues session cookie)
+ * @summary Issue a one-time nonce the user must sign with their Solana wallet
  */
-export const useLogin = <
+export const useWalletChallenge = <
   TError = ErrorType<ErrorResponse>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
-    Awaited<ReturnType<typeof login>>,
+    Awaited<ReturnType<typeof walletChallenge>>,
     TError,
-    { data: BodyType<LoginBody> },
+    void,
     TContext
   >;
   request?: SecondParameter<typeof customFetch>;
 }): UseMutationResult<
-  Awaited<ReturnType<typeof login>>,
+  Awaited<ReturnType<typeof walletChallenge>>,
   TError,
-  { data: BodyType<LoginBody> },
+  void,
   TContext
 > => {
-  return useMutation(getLoginMutationOptions(options));
+  return useMutation(getWalletChallengeMutationOptions(options));
+};
+
+/**
+ * @summary Verify a Solana ed25519 signature of the issued nonce and link the wallet
+ */
+export const getLinkWalletUrl = () => {
+  return `/api/auth/wallet/link`;
+};
+
+export const linkWallet = async (
+  linkWalletBody: LinkWalletBody,
+  options?: RequestInit,
+): Promise<User> => {
+  return customFetch<User>(getLinkWalletUrl(), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(linkWalletBody),
+  });
+};
+
+export const getLinkWalletMutationOptions = <
+  TError = ErrorType<ErrorResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof linkWallet>>,
+    TError,
+    { data: BodyType<LinkWalletBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof linkWallet>>,
+  TError,
+  { data: BodyType<LinkWalletBody> },
+  TContext
+> => {
+  const mutationKey = ["linkWallet"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof linkWallet>>,
+    { data: BodyType<LinkWalletBody> }
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return linkWallet(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type LinkWalletMutationResult = NonNullable<
+  Awaited<ReturnType<typeof linkWallet>>
+>;
+export type LinkWalletMutationBody = BodyType<LinkWalletBody>;
+export type LinkWalletMutationError = ErrorType<ErrorResponse>;
+
+/**
+ * @summary Verify a Solana ed25519 signature of the issued nonce and link the wallet
+ */
+export const useLinkWallet = <
+  TError = ErrorType<ErrorResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof linkWallet>>,
+    TError,
+    { data: BodyType<LinkWalletBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof linkWallet>>,
+  TError,
+  { data: BodyType<LinkWalletBody> },
+  TContext
+> => {
+  return useMutation(getLinkWalletMutationOptions(options));
+};
+
+/**
+ * @summary Unlink the currently associated Solana wallet
+ */
+export const getUnlinkWalletUrl = () => {
+  return `/api/auth/wallet`;
+};
+
+export const unlinkWallet = async (options?: RequestInit): Promise<User> => {
+  return customFetch<User>(getUnlinkWalletUrl(), {
+    ...options,
+    method: "DELETE",
+  });
+};
+
+export const getUnlinkWalletMutationOptions = <
+  TError = ErrorType<ErrorResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof unlinkWallet>>,
+    TError,
+    void,
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof unlinkWallet>>,
+  TError,
+  void,
+  TContext
+> => {
+  const mutationKey = ["unlinkWallet"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof unlinkWallet>>,
+    void
+  > = () => {
+    return unlinkWallet(requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type UnlinkWalletMutationResult = NonNullable<
+  Awaited<ReturnType<typeof unlinkWallet>>
+>;
+
+export type UnlinkWalletMutationError = ErrorType<ErrorResponse>;
+
+/**
+ * @summary Unlink the currently associated Solana wallet
+ */
+export const useUnlinkWallet = <
+  TError = ErrorType<ErrorResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof unlinkWallet>>,
+    TError,
+    void,
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof unlinkWallet>>,
+  TError,
+  void,
+  TContext
+> => {
+  return useMutation(getUnlinkWalletMutationOptions(options));
 };
 
 /**

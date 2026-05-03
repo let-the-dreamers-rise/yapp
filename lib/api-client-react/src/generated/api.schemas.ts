@@ -21,6 +21,8 @@ export interface User {
   avatarUrl: string | null;
   /** @nullable */
   walletAddress: string | null;
+  /** @nullable */
+  walletLinkedAt: string | null;
   createdAt: string;
 }
 
@@ -28,17 +30,29 @@ export interface MeResponse {
   user: User | null;
 }
 
-export interface LoginBody {
+export interface WalletChallenge {
+  /** Random nonce that must appear inside the signed message */
+  nonce: string;
+  /** The exact UTF-8 message the wallet must sign */
+  message: string;
+  expiresAt: string;
+}
+
+export interface LinkWalletBody {
   /**
-   * @minLength 1
-   * @maxLength 32
-   */
-  xHandle: string;
-  /**
-   * @minLength 1
+   * Base58-encoded Solana public key (the wallet address)
+   * @minLength 32
    * @maxLength 64
    */
-  displayName: string;
+  publicKey: string;
+  /**
+   * Base58-encoded ed25519 signature of the challenge message
+   * @minLength 32
+   * @maxLength 128
+   */
+  signature: string;
+  /** Nonce previously issued by /auth/wallet/challenge */
+  nonce: string;
 }
 
 export type GroupStatus = (typeof GroupStatus)[keyof typeof GroupStatus];

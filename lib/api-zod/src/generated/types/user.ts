@@ -14,5 +14,7 @@ export interface User {
   avatarUrl: string | null;
   /** @nullable */
   walletAddress: string | null;
+  /** @nullable */
+  walletLinkedAt: Date | null;
   createdAt: Date;
 }

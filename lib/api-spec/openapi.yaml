@@ -49,26 +49,70 @@ paths:
               schema:
                 $ref: "#/components/schemas/MeResponse"
 
-  /auth/login:
+  /auth/wallet/challenge:
     post:
-      operationId: login
+      operationId: walletChallenge
       tags: [auth]
-      summary: Sign in with X handle (demo auth — issues session cookie)
+      summary: Issue a one-time nonce the user must sign with their Solana wallet
+      responses:
+        "200":
+          description: Nonce + message to sign
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WalletChallenge"
+        "401":
+          description: Not signed in
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /auth/wallet/link:
+    post:
+      operationId: linkWallet
+      tags: [auth]
+      summary: Verify a Solana ed25519 signature of the issued nonce and link the wallet
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/LoginBody"
+              $ref: "#/components/schemas/LinkWalletBody"
       responses:
         "200":
-          description: Signed in
+          description: Wallet linked
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/User"
         "400":
-          description: Invalid input
+          description: Invalid signature or nonce
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Not signed in
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /auth/wallet:
+    delete:
+      operationId: unlinkWallet
+      tags: [auth]
+      summary: Unlink the currently associated Solana wallet
+      responses:
+        "200":
+          description: Wallet unlinked
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+        "401":
+          description: Not signed in
           content:
             application/json:
               schema:
@@ -520,10 +564,13 @@ components:
           type: ["string", "null"]
         walletAddress:
           type: ["string", "null"]
+        walletLinkedAt:
+          type: ["string", "null"]
+          format: date-time
         createdAt:
           type: string
           format: date-time
-      required: [id, xHandle, displayName, avatarUrl, walletAddress, createdAt]
+      required: [id, xHandle, displayName, avatarUrl, walletAddress, walletLinkedAt, createdAt]
 
     MeResponse:
       type: object
@@ -534,18 +581,37 @@ components:
             - type: "null"
       required: [user]
 
-    LoginBody:
+    WalletChallenge:
       type: object
       properties:
-        xHandle:
+        nonce:
           type: string
-          minLength: 1
-          maxLength: 32
-        displayName:
+          description: Random nonce that must appear inside the signed message
+        message:
           type: string
-          minLength: 1
+          description: The exact UTF-8 message the wallet must sign
+        expiresAt:
+          type: string
+          format: date-time
+      required: [nonce, message, expiresAt]
+
+    LinkWalletBody:
+      type: object
+      properties:
+        publicKey:
+          type: string
+          description: Base58-encoded Solana public key (the wallet address)
+          minLength: 32
           maxLength: 64
-      required: [xHandle, displayName]
+        signature:
+          type: string
+          description: Base58-encoded ed25519 signature of the challenge message
+          minLength: 32
+          maxLength: 128
+        nonce:
+          type: string
+          description: Nonce previously issued by /auth/wallet/challenge
+      required: [publicKey, signature, nonce]
 
     Group:
       type: object

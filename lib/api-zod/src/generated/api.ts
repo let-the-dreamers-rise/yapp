@@ -25,6 +25,7 @@ export const GetMeResponse = zod.object({
       displayName: zod.string(),
       avatarUrl: zod.string().nullable(),
       walletAddress: zod.string().nullable(),
+      walletLinkedAt: zod.coerce.date().nullable(),
       createdAt: zod.coerce.date(),
     }),
     zod.null(),
@@ -32,23 +33,63 @@ export const GetMeResponse = zod.object({
 });
 
 /**
- * @summary Sign in with X handle (demo auth — issues session cookie)
+ * @summary Issue a one-time nonce the user must sign with their Solana wallet
  */
-export const loginBodyXHandleMax = 32;
-
-export const loginBodyDisplayNameMax = 64;
-
-export const LoginBody = zod.object({
-  xHandle: zod.string().min(1).max(loginBodyXHandleMax),
-  displayName: zod.string().min(1).max(loginBodyDisplayNameMax),
+export const WalletChallengeResponse = zod.object({
+  nonce: zod
+    .string()
+    .describe("Random nonce that must appear inside the signed message"),
+  message: zod
+    .string()
+    .describe("The exact UTF-8 message the wallet must sign"),
+  expiresAt: zod.coerce.date(),
 });
 
-export const LoginResponse = zod.object({
+/**
+ * @summary Verify a Solana ed25519 signature of the issued nonce and link the wallet
+ */
+export const linkWalletBodyPublicKeyMin = 32;
+export const linkWalletBodyPublicKeyMax = 64;
+
+export const linkWalletBodySignatureMin = 32;
+export const linkWalletBodySignatureMax = 128;
+
+export const LinkWalletBody = zod.object({
+  publicKey: zod
+    .string()
+    .min(linkWalletBodyPublicKeyMin)
+    .max(linkWalletBodyPublicKeyMax)
+    .describe("Base58-encoded Solana public key (the wallet address)"),
+  signature: zod
+    .string()
+    .min(linkWalletBodySignatureMin)
+    .max(linkWalletBodySignatureMax)
+    .describe("Base58-encoded ed25519 signature of the challenge message"),
+  nonce: zod
+    .string()
+    .describe("Nonce previously issued by \/auth\/wallet\/challenge"),
+});
+
+export const LinkWalletResponse = zod.object({
   id: zod.number(),
   xHandle: zod.string(),
   displayName: zod.string(),
   avatarUrl: zod.string().nullable(),
   walletAddress: zod.string().nullable(),
+  walletLinkedAt: zod.coerce.date().nullable(),
+  createdAt: zod.coerce.date(),
+});
+
+/**
+ * @summary Unlink the currently associated Solana wallet
+ */
+export const UnlinkWalletResponse = zod.object({
+  id: zod.number(),
+  xHandle: zod.string(),
+  displayName: zod.string(),
+  avatarUrl: zod.string().nullable(),
+  walletAddress: zod.string().nullable(),
+  walletLinkedAt: zod.coerce.date().nullable(),
   createdAt: zod.coerce.date(),
 });
 
@@ -185,6 +226,7 @@ export const GetGroupResponse = zod
             displayName: zod.string(),
             avatarUrl: zod.string().nullable(),
             walletAddress: zod.string().nullable(),
+            walletLinkedAt: zod.coerce.date().nullable(),
             createdAt: zod.coerce.date(),
           }),
           role: zod.enum(["admin", "member"]),
@@ -208,6 +250,7 @@ export const GetGroupResponse = zod
             displayName: zod.string(),
             avatarUrl: zod.string().nullable(),
             walletAddress: zod.string().nullable(),
+            walletLinkedAt: zod.coerce.date().nullable(),
             createdAt: zod.coerce.date(),
           }),
           content: zod.string(),
@@ -233,6 +276,7 @@ export const ListGroupMembersResponseItem = zod.object({
     displayName: zod.string(),
     avatarUrl: zod.string().nullable(),
     walletAddress: zod.string().nullable(),
+    walletLinkedAt: zod.coerce.date().nullable(),
     createdAt: zod.coerce.date(),
   }),
   role: zod.enum(["admin", "member"]),
@@ -261,6 +305,7 @@ export const JoinGroupResponse = zod.object({
     displayName: zod.string(),
     avatarUrl: zod.string().nullable(),
     walletAddress: zod.string().nullable(),
+    walletLinkedAt: zod.coerce.date().nullable(),
     createdAt: zod.coerce.date(),
   }),
   role: zod.enum(["admin", "member"]),
@@ -297,6 +342,7 @@ export const ListGroupMessagesResponseItem = zod.object({
     displayName: zod.string(),
     avatarUrl: zod.string().nullable(),
     walletAddress: zod.string().nullable(),
+    walletLinkedAt: zod.coerce.date().nullable(),
     createdAt: zod.coerce.date(),
   }),
   content: zod.string(),
@@ -342,6 +388,7 @@ export const TipMessageResponse = zod.object({
     displayName: zod.string(),
     avatarUrl: zod.string().nullable(),
     walletAddress: zod.string().nullable(),
+    walletLinkedAt: zod.coerce.date().nullable(),
     createdAt: zod.coerce.date(),
   }),
   amountTokens: zod.number(),
@@ -370,6 +417,7 @@ export const ReactToMessageResponse = zod.object({
     displayName: zod.string(),
     avatarUrl: zod.string().nullable(),
     walletAddress: zod.string().nullable(),
+    walletLinkedAt: zod.coerce.date().nullable(),
     createdAt: zod.coerce.date(),
   }),
   content: zod.string(),
@@ -397,6 +445,7 @@ export const GetGroupActivityResponse = zod.object({
         displayName: zod.string(),
         avatarUrl: zod.string().nullable(),
         walletAddress: zod.string().nullable(),
+        walletLinkedAt: zod.coerce.date().nullable(),
         createdAt: zod.coerce.date(),
       }),
       messages: zod.number(),
@@ -456,6 +505,7 @@ export const GetLeaderboardResponse = zod.object({
         displayName: zod.string(),
         avatarUrl: zod.string().nullable(),
         walletAddress: zod.string().nullable(),
+        walletLinkedAt: zod.coerce.date().nullable(),
         createdAt: zod.coerce.date(),
       }),
       totalLifetimeFeesUsd: zod.number(),
@@ -625,6 +675,7 @@ export const GetFeedResponseItem = zod.object({
     displayName: zod.string(),
     avatarUrl: zod.string().nullable(),
     walletAddress: zod.string().nullable(),
+    walletLinkedAt: zod.coerce.date().nullable(),
     createdAt: zod.coerce.date(),
   }),
   summary: zod.string(),

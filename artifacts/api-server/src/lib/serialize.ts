@@ -7,6 +7,7 @@ export function serializeUser(u: UserRow) {
     displayName: u.displayName,
     avatarUrl: u.avatarUrl,
     walletAddress: u.walletAddress,
+    walletLinkedAt: u.walletLinkedAt ? u.walletLinkedAt.toISOString() : null,
     createdAt: u.createdAt.toISOString(),
   };
 }
